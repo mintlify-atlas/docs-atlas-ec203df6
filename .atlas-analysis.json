@@ -1,0 +1,102 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "OpenCLI",
+  "projectDescription": "A universal CLI hub that turns any website, Electron app, or local tool into a standardized command-line interface powered by browser session reuse and AI-native discovery.",
+  "theme": "luma",
+  "primaryColor": "#1eaac9",
+  "lightColor": "#048d78",
+  "darkColor": "#0c0c0c",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/browser-bridge",
+              "concepts/adapters",
+              "concepts/cli-hub",
+              "concepts/output-formats"
+            ]
+          },
+          {
+            "group": "Adapters",
+            "pages": [
+              "adapters/browser-adapters",
+              "adapters/desktop-adapters",
+              "adapters/public-api-adapters"
+            ]
+          },
+          {
+            "group": "Extend & Customize",
+            "pages": [
+              "extend/plugins",
+              "extend/yaml-adapter",
+              "extend/ts-adapter",
+              "extend/electron-app"
+            ]
+          },
+          {
+            "group": "For AI Agents",
+            "pages": [
+              "ai/overview",
+              "ai/workflow",
+              "ai/skills"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/commands",
+              "reference/exit-codes",
+              "reference/architecture",
+              "reference/troubleshooting",
+              "reference/comparison"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "79+ pre-built adapters for websites like Twitter, Reddit, Bilibili, Zhihu, YouTube, and more",
+    "Browser Bridge extension that reuses Chrome login sessions without storing credentials",
+    "Desktop app CLI support via Chrome DevTools Protocol (Cursor, Notion, Discord, ChatGPT, etc.)",
+    "AI-native discovery with explore, synthesize, cascade, and generate commands",
+    "External CLI Hub for auto-discovering and passthrough-executing tools like gh, docker, obsidian",
+    "Plugin system supporting YAML and TypeScript adapters from GitHub repos",
+    "Dual-engine architecture: declarative YAML pipelines and programmatic TypeScript adapters",
+    "Zero LLM cost at runtime — deterministic output, pipeable and CI-friendly",
+    "Multiple output formats: table, json, yaml, md, csv",
+    "Tab completion for Zsh, Bash, and Fish shells"
+  ],
+  "publicApiSurface": [
+    "cli() — register a command via registry API",
+    "Strategy — PUBLIC | COOKIE | HEADER authentication strategies",
+    "IPage — browser page abstraction interface",
+    "onStartup / onBeforeExecute / onAfterExecute — lifecycle hooks",
+    "opencli list — list all available commands",
+    "opencli explore <url> — discover APIs and capabilities of a site",
+    "opencli synthesize <site> — generate YAML adapters from explore artifacts",
+    "opencli generate <url> --goal <goal> — one-shot adapter generation",
+    "opencli cascade <url> — auto-probe authentication strategies",
+    "opencli validate — validate generated YAML adapters",
+    "opencli plugin install <source> — install a community plugin",
+    "opencli plugin list — list installed plugins",
+    "opencli plugin update [name|--all] — update plugins",
+    "opencli plugin uninstall <name> — remove a plugin",
+    "opencli register <cli> — register a local CLI tool",
+    "opencli doctor — diagnose Browser Bridge connectivity",
+    "opencli daemon status|stop|restart — manage the background daemon",
+    "opencli completion zsh|bash|fish — generate shell tab completion"
+  ]
+}

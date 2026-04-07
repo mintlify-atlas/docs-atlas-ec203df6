@@ -1,0 +1,761 @@
+---
+title: "Command Reference"
+description: "Complete reference for all built-in opencli commands, flags, and usage examples."
+---
+
+## Global flags
+
+These flags are accepted by most commands that produce output or run browser operations.
+
+| Flag | Short | Default | Description |
+|------|-------|---------|-------------|
+| `--format <fmt>` | `-f` | `table` | Output format: `table`, `json`, `yaml`, `md`, `csv` |
+| `--verbose` | `-v` | `false` | Enable debug output (sets `OPENCLI_VERBOSE=1`) |
+| `--version` | | | Print opencli version |
+| `--help` | `-h` | | Show help for any command |
+
+<Note>
+The `--format` flag is available on `list`, `plugin list`, and all adapter commands. Use `json` or `yaml` for machine-readable output suitable for piping to `jq` or AI agents.
+</Note>
+
+---
+
+## Core commands
+
+<Accordion title="list — List all available commands">
+
+List every command registered in the current environment, grouped by site.
+
+**Usage**
+
+```bash
+opencli list [options]
+```
+
+**Flags**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-f, --format <fmt>` | `table` | Output format: `table`, `json`, `yaml`, `md`, `csv` |
+| `--json` | | JSON output (deprecated; use `-f json`) |
+
+**Examples**
+
+```bash
+# Default grouped table view
+opencli list
+
+# Machine-readable JSON (pipe to jq, LLMs, etc.)
+opencli list -f json
+
+# YAML output
+opencli list -f yaml
+
+# CSV for spreadsheets
+opencli list -f csv
+```
+
+The table view groups commands by site and shows `[public]` or `[cookie]` strategy tags alongside aliases and descriptions. External CLIs registered via `opencli register` appear in a separate section.
+
+</Accordion>
+
+<Accordion title="validate — Validate CLI definitions">
+
+Parse and validate CLI YAML/TypeScript definitions without executing them.
+
+**Usage**
+
+```bash
+opencli validate [target]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `[target]` | Optional site name or `site/name` to narrow validation scope |
+
+**Examples**
+
+```bash
+# Validate all built-in and user CLIs
+opencli validate
+
+# Validate a specific site
+opencli validate bilibili
+
+# Validate a specific command
+opencli validate bilibili/hot
+```
+
+</Accordion>
+
+<Accordion title="verify — Validate and smoke test">
+
+Validate CLI definitions and optionally run smoke tests to confirm adapters are functional.
+
+**Usage**
+
+```bash
+opencli verify [target] [options]
+```
+
+**Flags**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--smoke` | `false` | Run live smoke tests against real endpoints |
+
+**Examples**
+
+```bash
+# Verify all CLIs with smoke tests
+opencli verify --smoke
+
+# Verify a single site
+opencli verify hackernews --smoke
+```
+
+Exits with code `0` on success, `1` on failure.
+
+</Accordion>
+
+<Accordion title="doctor — Diagnose browser bridge connectivity">
+
+Run a full diagnostic of the daemon, Browser Bridge extension, and live browser connectivity.
+
+**Usage**
+
+```bash
+opencli doctor [options]
+```
+
+**Flags**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--no-live` | | Skip live browser connectivity test |
+| `--sessions` | `false` | Show active automation sessions |
+| `-v, --verbose` | `false` | Debug output |
+
+**Output fields**
+
+| Field | Meaning |
+|-------|---------|
+| `Daemon` | Whether the opencli daemon is running on port 19825 |
+| `Extension` | Whether the Browser Bridge Chrome extension is connected |
+| `Connectivity` | Result of a live `1+1` eval round-trip through the browser |
+| `Sessions` | Active automation windows (with `--sessions`) |
+
+**Examples**
+
+```bash
+# Full diagnostic
+opencli doctor
+
+# Skip live connectivity test
+opencli doctor --no-live
+
+# Show active browser sessions
+opencli doctor --sessions
+```
+
+</Accordion>
+
+---
+
+## Daemon commands
+
+The opencli micro-daemon bridges the CLI to the Chrome/Chromium Browser Bridge extension over WebSocket. It auto-starts on the first browser command and listens on `localhost:19825`.
+
+<Accordion title="daemon status — Show daemon status">
+
+```bash
+opencli daemon status
+```
+
+Prints PID, uptime, extension connection state, memory usage, and port. Equivalent to:
+
+```bash
+curl -H "X-OpenCLI: 1" localhost:19825/status
+```
+
+</Accordion>
+
+<Accordion title="daemon stop — Stop the daemon">
+
+```bash
+opencli daemon stop
+```
+
+Sends a shutdown request to the running daemon. The daemon will also auto-exit after 4 hours of inactivity (configurable via `OPENCLI_DAEMON_TIMEOUT` in milliseconds; set to `0` to disable).
+
+</Accordion>
+
+<Accordion title="daemon restart — Restart the daemon">
+
+```bash
+opencli daemon restart
+```
+
+Stops the running daemon and waits for it to respawn on the next browser command.
+
+</Accordion>
+
+---
+
+## Discovery commands
+
+<Accordion title="explore — Explore a website and discover APIs">
+
+Navigate to a URL in the browser, intercept network traffic, and recommend authentication strategies and adapter patterns.
+
+**Usage**
+
+```bash
+opencli explore <url> [options]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `<url>` | URL to explore |
+
+**Flags**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--site <name>` | inferred from URL | Site name for workspace grouping |
+| `--goal <text>` | | Natural-language description of the desired data |
+| `--wait <s>` | `3` | Seconds to wait after page load |
+| `--auto` | `false` | Enable interactive fuzzing |
+| `--click <labels>` | | Comma-separated element labels to click before fuzzing |
+| `-v, --verbose` | `false` | Debug output |
+
+**Alias:** `probe`
+
+**Examples**
+
+```bash
+# Basic exploration
+opencli explore https://news.ycombinator.com --goal "top stories"
+
+# With a site name and auto-fuzzing
+opencli explore https://example.com --site mysite --auto
+
+# Click a navigation element before probing
+opencli explore https://example.com --click "Trending,Hot"
+```
+
+</Accordion>
+
+<Accordion title="synthesize — Generate adapter YAML from explore results">
+
+Read cached explore results for a site and synthesize YAML adapter candidates.
+
+**Usage**
+
+```bash
+opencli synthesize <target> [options]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `<target>` | Site name (must match a previous `explore` run) |
+
+**Flags**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--top <n>` | `3` | Number of top candidates to generate |
+| `-v, --verbose` | `false` | Debug output |
+
+**Example**
+
+```bash
+opencli synthesize mysite --top 5
+```
+
+</Accordion>
+
+<Accordion title="generate — One-shot explore → synthesize → register">
+
+Combine `explore`, `synthesize`, and registration into a single command.
+
+**Usage**
+
+```bash
+opencli generate <url> [options]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `<url>` | URL to generate an adapter for |
+
+**Flags**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--goal <text>` | | Natural-language description of the desired data |
+| `--site <name>` | inferred from URL | Site name override |
+| `-v, --verbose` | `false` | Debug output |
+
+**Example**
+
+```bash
+opencli generate https://news.ycombinator.com --goal "top stories" --site hn
+```
+
+Exits with code `0` on success, `1` on failure.
+
+</Accordion>
+
+<Accordion title="cascade — Auto-probe authentication strategies">
+
+Test each authentication strategy in order (PUBLIC → COOKIE → HEADER → INTERCEPT) and report the simplest one that works.
+
+**Usage**
+
+```bash
+opencli cascade <url> [options]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `<url>` | URL to probe |
+
+**Flags**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--site <name>` | inferred from URL | Site name override |
+| `-v, --verbose` | `false` | Debug output |
+
+**Example**
+
+```bash
+opencli cascade https://api.example.com/data
+```
+
+</Accordion>
+
+<Accordion title="record — Record API calls from a live browser session">
+
+Open a URL in the browser, monitor network traffic, and generate YAML adapter candidates from the captured requests.
+
+**Usage**
+
+```bash
+opencli record <url> [options]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `<url>` | URL to open and record |
+
+**Flags**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--site <name>` | inferred from URL | Site name override |
+| `--out <dir>` | | Output directory for candidate files |
+| `--poll <ms>` | `2000` | Network poll interval in milliseconds |
+| `--timeout <ms>` | `60000` | Auto-stop after N milliseconds |
+| `-v, --verbose` | `false` | Debug output |
+
+**Example**
+
+```bash
+opencli record https://example.com --site mysite --out ./candidates --timeout 30000
+```
+
+Exits with code `0` if candidates were captured, `66` (empty result) if none were found.
+
+</Accordion>
+
+---
+
+## Browser operate commands
+
+The `operate` subcommand gives AI agents (and humans) direct, scriptable control over a Chrome/Chromium window. All subcommands use the `operate:default` workspace for session persistence.
+
+<Note>
+The Browser Bridge daemon must be running and the extension connected. Run `opencli doctor` to verify.
+</Note>
+
+### Navigation
+
+<Accordion title="operate open — Open a URL">
+
+```bash
+opencli operate open <url>
+```
+
+Opens the URL in the automation window and starts network capture. Injects a JS network interceptor as fallback if CDP session capture is unavailable.
+
+</Accordion>
+
+<Accordion title="operate back — Go back in browser history">
+
+```bash
+opencli operate back
+```
+
+</Accordion>
+
+<Accordion title="operate scroll — Scroll the page">
+
+```bash
+opencli operate scroll <direction> [--amount <pixels>]
+```
+
+| Argument | Values | Default |
+|----------|--------|---------|
+| `<direction>` | `up` or `down` | required |
+| `--amount <pixels>` | integer | `500` |
+
+</Accordion>
+
+### Inspection
+
+<Accordion title="operate state — Show page state with element indices">
+
+```bash
+opencli operate state
+```
+
+Prints the current URL, page title, and an accessibility snapshot of all interactive elements with `[N]` index references used by `click`, `type`, `get text`, etc.
+
+</Accordion>
+
+<Accordion title="operate screenshot — Take a screenshot">
+
+```bash
+opencli operate screenshot [path]
+```
+
+Saves a PNG to `[path]`, or prints base64-encoded PNG to stdout if omitted.
+
+</Accordion>
+
+### Get subcommands
+
+| Command | Description |
+|---------|-------------|
+| `opencli operate get title` | Page title |
+| `opencli operate get url` | Current page URL |
+| `opencli operate get text <index>` | Text content of element `[N]` |
+| `opencli operate get value <index>` | Value of input/textarea at `[N]` |
+| `opencli operate get html [--selector <css>]` | Full page HTML, optionally scoped to a CSS selector |
+| `opencli operate get attributes <index>` | All attributes of element `[N]` as JSON |
+
+### Interaction
+
+<Accordion title="operate click — Click an element">
+
+```bash
+opencli operate click <index>
+```
+
+Clicks the element at index `[N]` from `operate state` output.
+
+</Accordion>
+
+<Accordion title="operate type — Type text into an element">
+
+```bash
+opencli operate type <index> <text>
+```
+
+Clicks element `[N]`, then types `<text>`. Autocomplete/combobox fields are detected automatically — use `operate state` after typing to see dropdown suggestions.
+
+</Accordion>
+
+<Accordion title="operate select — Select a dropdown option">
+
+```bash
+opencli operate select <index> <option>
+```
+
+Selects the `<option>` text in a `<select>` element at `[N]`. Fires `input` and `change` events.
+
+</Accordion>
+
+<Accordion title="operate keys — Press a keyboard key">
+
+```bash
+opencli operate keys <key>
+```
+
+Presses a key. Supports `Enter`, `Escape`, `Tab`, `Control+a`, and other standard key names.
+
+</Accordion>
+
+<Accordion title="operate wait — Wait for a condition">
+
+```bash
+opencli operate wait <type> [value] [--timeout <ms>]
+```
+
+| Type | Value | Description |
+|------|-------|-------------|
+| `time` | seconds (float) | Wait a fixed number of seconds |
+| `selector` | CSS selector | Wait until element appears in DOM |
+| `text` | string | Wait until text appears on page |
+
+Default timeout: `10000` ms.
+
+**Examples**
+
+```bash
+opencli operate wait time 3
+opencli operate wait selector ".loaded"
+opencli operate wait text "Success" --timeout 15000
+```
+
+</Accordion>
+
+### Network & extraction
+
+<Accordion title="operate network — Show captured API requests">
+
+```bash
+opencli operate network [--detail <index>] [--all]
+```
+
+| Flag | Description |
+|------|-------------|
+| `--detail <index>` | Show full response body for request at `[index]` |
+| `--all` | Include static resources (JS, CSS, images) |
+
+By default, only JSON/XML/text responses are shown, with analytics and tracking URLs filtered out.
+
+</Accordion>
+
+<Accordion title="operate eval — Execute JavaScript in the page">
+
+```bash
+opencli operate eval "<js>"
+```
+
+Evaluates `<js>` in the page context and prints the result. JSON objects are pretty-printed.
+
+</Accordion>
+
+### Adapter development
+
+<Accordion title="operate init — Generate an adapter scaffold">
+
+```bash
+opencli operate init <site/command>
+```
+
+Creates a TypeScript adapter stub at `~/.opencli/clis/<site>/<command>.ts`. The domain is inferred from the active browser session if available.
+
+**Example**
+
+```bash
+opencli operate init hn/top
+```
+
+</Accordion>
+
+<Accordion title="operate verify — Test an adapter">
+
+```bash
+opencli operate verify <site/command>
+```
+
+Executes the adapter at `~/.opencli/clis/<site>/<command>.ts` and prints results. Automatically passes `--limit 3` if the adapter defines a `limit` argument.
+
+</Accordion>
+
+<Accordion title="operate close — Close the automation window">
+
+```bash
+opencli operate close
+```
+
+</Accordion>
+
+---
+
+## Plugin commands
+
+<Accordion title="plugin install — Install a plugin">
+
+```bash
+opencli plugin install <source>
+```
+
+**Source formats**
+
+| Format | Example |
+|--------|---------|
+| GitHub repo | `github:user/opencli-plugin-mytool` |
+| GitHub monorepo sub-plugin | `github:user/repo/subplugin` |
+| HTTPS URL | `https://github.com/user/repo` |
+| SSH URL | `git@github.com:user/repo.git` |
+| Local directory | `file:///absolute/path` or `/absolute/path` |
+
+**Examples**
+
+```bash
+opencli plugin install github:ByteYue/opencli-plugin-github-trending
+opencli plugin install file:///home/user/my-plugin
+```
+
+Plugins are installed to `~/.opencli/plugins/`. TypeScript plugins are transpiled via esbuild automatically.
+
+</Accordion>
+
+<Accordion title="plugin list — List installed plugins">
+
+```bash
+opencli plugin list [-f <fmt>]
+```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-f, --format <fmt>` | `table` | `table` or `json` |
+
+Shows plugin name, version (or commit hash), description, commands, and source. Monorepo sub-plugins are grouped.
+
+</Accordion>
+
+<Accordion title="plugin update — Update a plugin">
+
+```bash
+# Update a specific plugin
+opencli plugin update <name>
+
+# Update all installed plugins
+opencli plugin update --all
+```
+
+Clones the latest version and re-runs the install lifecycle. For local plugins, re-runs dependency install and TS transpilation.
+
+</Accordion>
+
+<Accordion title="plugin uninstall — Uninstall a plugin">
+
+```bash
+opencli plugin uninstall <name>
+```
+
+Removes the plugin from `~/.opencli/plugins/`. For monorepo sub-plugins, cleans up the shared monorepo clone when no other sub-plugins reference it.
+
+</Accordion>
+
+<Accordion title="plugin create — Create a plugin scaffold">
+
+```bash
+opencli plugin create <name> [options]
+```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-d, --dir <path>` | `./<name>` | Output directory |
+| `--description <text>` | | Plugin description for manifest |
+
+Generates a ready-to-use plugin directory with `package.json`, `opencli-plugin.json`, and a sample adapter file.
+
+</Accordion>
+
+---
+
+## Registration commands
+
+<Accordion title="install — Install a pre-configured external CLI">
+
+Install a pre-configured external CLI by name (from the built-in external CLI registry).
+
+```bash
+opencli install <name>
+```
+
+| Argument | Description |
+|----------|-------------|
+| `<name>` | Name of the external CLI (e.g. `gh`, `docker`, `vercel`) |
+
+**Example**
+
+```bash
+opencli install gh        # Install GitHub CLI
+opencli install vercel    # Install Vercel CLI
+```
+
+<Note>
+This installs a CLI that is already pre-configured in the OpenCLI external CLI registry. To register and add your own custom CLI, use `opencli register` instead.
+</Note>
+
+</Accordion>
+
+<Accordion title="register — Register an external CLI">
+
+Register any system binary so AI agents can discover and invoke it via `opencli list`.
+
+```bash
+opencli register <name> [options]
+```
+
+| Flag | Description |
+|------|-------------|
+| `--binary <bin>` | Binary name if different from `<name>` |
+| `--install <cmd>` | Command to auto-install if binary is missing |
+| `--desc <text>` | Description shown in `opencli list` |
+
+**Examples**
+
+```bash
+opencli register gh
+opencli register mycli --binary my-cli --install "brew install mycli" --desc "My custom tool"
+```
+
+Registered CLIs are passed through transparently — all arguments are forwarded verbatim.
+
+</Accordion>
+
+---
+
+## Shell completion
+
+<Accordion title="completion — Output shell completion script">
+
+```bash
+opencli completion <shell>
+```
+
+Supported shells: `bash`, `zsh`, `fish`.
+
+<CodeGroup>
+
+```bash bash
+# Add to ~/.bashrc
+eval "$(opencli completion bash)"
+```
+
+```bash zsh
+# Add to ~/.zshrc
+eval "$(opencli completion zsh)"
+```
+
+```bash fish
+# Add to ~/.config/fish/config.fish
+opencli completion fish | source
+```
+
+</CodeGroup>
+
+Completion is dynamic — it queries the live registry via `opencli --get-completions` to suggest site names and subcommands at the cursor position.
+
+</Accordion>

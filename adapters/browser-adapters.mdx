@@ -1,0 +1,224 @@
+---
+title: "Browser Adapters"
+description: "Control any website from the CLI by reusing your Chrome login session via Browser Bridge."
+---
+
+Browser adapters connect to websites through the **Browser Bridge** — a lightweight Chrome/Chromium extension and micro-daemon that reuses your existing logged-in sessions. No credentials are stored or transmitted; your login state never leaves the browser.
+
+## Authentication Modes
+
+| Icon | Mode | Description |
+|------|------|-------------|
+| 🔐 | **Browser** | Requires an active Chrome/Chromium login session for that site |
+| 🌐 | **Public** | Works without login; site exposes a public API or RSS feed |
+| 🌐 / 🔐 | **Hybrid** | Some commands are public; write/personalized commands require login |
+
+<Note>
+  Before running any 🔐 Browser command, open Chrome/Chromium and log in to the target site. If you get empty results or an `Unauthorized` error, your session may have expired — navigate to the site and log in again.
+</Note>
+
+## Setup
+
+### 1. Install Browser Bridge Extension
+
+1. Go to the GitHub [Releases page](https://github.com/jackwener/opencli/releases) and download the latest `opencli-extension.zip`.
+2. Unzip and open `chrome://extensions`, then enable **Developer mode** (top-right toggle).
+3. Click **Load unpacked** and select the unzipped folder.
+
+### 2. Verify connectivity
+
+```bash
+opencli doctor          # Checks extension + daemon connectivity
+opencli daemon status   # Shows daemon PID, uptime, and memory
+```
+
+---
+
+## All Browser Adapters
+
+| Site | Commands | Mode |
+|------|----------|------|
+| **twitter** | `trending` `bookmarks` `profile` `search` `timeline` `thread` `following` `followers` `notifications` `post` `reply` `delete` `like` `likes` `article` `follow` `unfollow` `bookmark` `unbookmark` `download` `accept` `reply-dm` `block` `unblock` `hide-reply` | 🔐 Browser |
+| **reddit** | `hot` `frontpage` `popular` `search` `subreddit` `read` `user` `user-posts` `user-comments` `upvote` `save` `comment` `subscribe` `saved` `upvoted` | 🔐 Browser |
+| **tieba** | `hot` `posts` `search` `read` | 🔐 Browser |
+| **hupu** | `hot` `search` `detail` `mentions` `reply` `like` `unlike` | 🌐 / 🔐 |
+| **bilibili** | `hot` `search` `me` `favorite` `history` `feed` `subtitle` `dynamic` `ranking` `following` `user-videos` `download` | 🔐 Browser |
+| **zhihu** | `hot` `search` `question` `download` | 🔐 Browser |
+| **xiaohongshu** | `search` `notifications` `feed` `user` `note` `comments` `download` `publish` `creator-notes` `creator-note-detail` `creator-notes-summary` `creator-profile` `creator-stats` | 🔐 Browser |
+| **xiaoe** | `courses` `detail` `catalog` `play-url` `content` | 🔐 Browser |
+| **xueqiu** | `feed` `hot-stock` `hot` `search` `stock` `comments` `watchlist` `earnings-date` `fund-holdings` `fund-snapshot` | 🔐 Browser |
+| **youtube** | `search` `video` `transcript` | 🔐 Browser |
+| **v2ex** | `hot` `latest` `topic` `node` `user` `member` `replies` `nodes` `daily` `me` `notifications` | 🌐 / 🔐 |
+| **bloomberg** | `main` `markets` `economics` `industries` `tech` `politics` `businessweek` `opinions` `feeds` `news` | 🌐 / 🔐 |
+| **weibo** | `hot` `search` `feed` `user` `me` `post` `comments` | 🔐 Browser |
+| **linkedin** | `search` `timeline` | 🔐 Browser |
+| **coupang** | `search` `add-to-cart` | 🔐 Browser |
+| **boss** | `search` `detail` `recommend` `joblist` `greet` `batchgreet` `send` `chatlist` `chatmsg` `invite` `mark` `exchange` `resume` `stats` | 🔐 Browser |
+| **ctrip** | `search` | 🔐 Browser |
+| **reuters** | `search` | 🔐 Browser |
+| **smzdm** | `search` | 🔐 Browser |
+| **jike** | `feed` `search` `post` `topic` `user` `create` `comment` `like` `repost` `notifications` | 🔐 Browser |
+| **jimeng** | `generate` `history` | 🔐 Browser |
+| **yollomi** | `generate` `video` `edit` `upload` `models` `remove-bg` `upscale` `face-swap` `restore` `try-on` `background` `object-remover` | 🔐 Browser |
+| **linux-do** | `hot` `latest` `feed` `search` `categories` `category` `tags` `topic` `topic-content` `user-posts` `user-topics` | 🔐 Browser |
+| **chaoxing** | `assignments` `exams` | 🔐 Browser |
+| **grok** | `ask` | 🔐 Browser |
+| **gemini** | `new` `ask` `image` `deep-research` `deep-research-result` | 🔐 Browser |
+| **yuanbao** | `new` `ask` | 🔐 Browser |
+| **notebooklm** | `status` `list` `open` `current` `get` `source-list` `source-get` `source-fulltext` `source-guide` `history` `note-list` `notes-get` `summary` | 🔐 Browser |
+| **doubao** | `status` `new` `send` `read` `ask` `history` `detail` `meeting-summary` `meeting-transcript` | 🔐 Browser |
+| **weread** | `shelf` `search` `book` `ranking` `notebooks` `highlights` `notes` | 🔐 Browser |
+| **douban** | `search` `top250` `subject` `photos` `download` `marks` `reviews` `movie-hot` `book-hot` | 🔐 Browser |
+| **facebook** | `feed` `profile` `search` `friends` `groups` `events` `notifications` `memories` `add-friend` `join-group` | 🔐 Browser |
+| **imdb** | `search` `title` `top` `trending` `person` `reviews` | 🌐 / 🔐 |
+| **instagram** | `explore` `profile` `search` `user` `followers` `following` `follow` `unfollow` `like` `unlike` `comment` `save` `unsave` `saved` | 🔐 Browser |
+| **medium** | `feed` `search` `user` | 🔐 Browser |
+| **sinablog** | `hot` `search` `article` `user` | 🔐 Browser |
+| **substack** | `feed` `search` `publication` | 🔐 Browser |
+| **pixiv** | `ranking` `search` `user` `illusts` `detail` `download` | 🔐 Browser |
+| **tiktok** | `explore` `search` `profile` `user` `following` `follow` `unfollow` `like` `unlike` `comment` `save` `unsave` `live` `notifications` `friends` | 🔐 Browser |
+| **google** | `news` `search` `suggest` `trends` | 🌐 / 🔐 |
+| **jd** | `item` | 🔐 Browser |
+| **amazon** | `bestsellers` `search` `product` `offer` `discussion` `movers-shakers` `new-releases` | 🔐 Browser |
+| **1688** | `search` `item` `assets` `download` `store` | 🔐 Browser |
+| **web** | `read` | 🔐 Browser |
+| **weixin** | `download` | 🔐 Browser |
+| **36kr** | `news` `hot` `search` `article` | 🌐 / 🔐 |
+| **producthunt** | `posts` `today` `hot` `browse` | 🌐 / 🔐 |
+| **ones** | `login` `me` `token-info` `tasks` `my-tasks` `task` `worklog` `logout` | 🔐 Browser + `ONES_BASE_URL` |
+| **band** | `bands` `posts` `post` `mentions` | 🔐 Browser |
+| **zsxq** | `groups` `dynamics` `topics` `topic` `search` | 🔐 Browser |
+| **bluesky** | `search` `profile` `user` `feeds` `followers` `following` `thread` `trending` `starter-packs` | 🌐 Public |
+| **douyin** | `profile` `videos` `user-videos` `activities` `collections` `hashtag` `location` `stats` `publish` `draft` `drafts` `delete` `update` | 🔐 Browser |
+| **xianyu** | `search` `item` `chat` | 🔐 Browser |
+
+<Tip>
+  Run `opencli list` in your terminal to see the live adapter registry, including any installed plugins.
+</Tip>
+
+---
+
+## Usage Examples
+
+<Tabs>
+  <Tab title="Twitter">
+    ```bash
+    # Get current trending topics
+    opencli twitter trending
+
+    # Search tweets
+    opencli twitter search "open source AI"
+
+    # Read your timeline
+    opencli twitter timeline --limit 20
+
+    # Post a tweet
+    opencli twitter post "Hello from OpenCLI!"
+
+    # Read your bookmarks
+    opencli twitter bookmarks --limit 10
+
+    # Download media from a user
+    opencli twitter download elonmusk --limit 20 --output ./twitter
+    ```
+  </Tab>
+  <Tab title="Reddit">
+    ```bash
+    # Get hot posts from frontpage
+    opencli reddit hot
+
+    # Get posts from a subreddit
+    opencli reddit subreddit programming --limit 15
+
+    # Search Reddit
+    opencli reddit search "rust programming language"
+
+    # Read a specific thread
+    opencli reddit read https://reddit.com/r/programming/comments/...
+
+    # Upvote a post
+    opencli reddit upvote <post-id>
+
+    # Save a post
+    opencli reddit save <post-id>
+    ```
+  </Tab>
+  <Tab title="Bilibili">
+    ```bash
+    # Get hot videos
+    opencli bilibili hot --limit 10
+
+    # Search videos
+    opencli bilibili search "机器学习教程"
+
+    # Get your feed
+    opencli bilibili feed
+
+    # Get your watch history
+    opencli bilibili history --limit 20
+
+    # Download a video (requires yt-dlp)
+    opencli bilibili download BV1xxx --output ./bilibili
+    ```
+  </Tab>
+  <Tab title="Xiaohongshu">
+    ```bash
+    # Search notes
+    opencli xiaohongshu search "旅行攻略"
+
+    # Get your feed
+    opencli xiaohongshu feed
+
+    # Read a specific note
+    opencli xiaohongshu note <note-id>
+
+    # Get note comments
+    opencli xiaohongshu comments <note-id>
+
+    # Download note media
+    opencli xiaohongshu download <note-id> --output ./xhs
+
+    # Publish a note
+    opencli xiaohongshu publish --title "My Note" --content "..."
+
+    # View creator stats
+    opencli xiaohongshu creator-stats
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Output Formats
+
+All browser adapter commands support the `--format` / `-f` flag:
+
+```bash
+opencli bilibili hot -f json    # JSON — pipe to jq or LLMs
+opencli bilibili hot -f csv     # CSV — spreadsheet-friendly
+opencli bilibili hot -f yaml    # YAML
+opencli bilibili hot -f md      # Markdown
+opencli bilibili hot -v         # Verbose: show pipeline debug steps
+```
+
+---
+
+## Anti-Detection
+
+<Note>
+  OpenCLI has extensive anti-fingerprinting measures built in at every layer. These include patching `navigator.webdriver`, stubbing `window.chrome`, faking plugin lists, cleaning ChromeDriver/Playwright globals, and stripping CDP frames from Error stack traces. These measures help reduce risk-control triggers on sensitive platforms.
+</Note>
+
+All automation runs inside your real Chrome/Chromium profile, so sites see your normal browser fingerprint rather than a headless bot signature.
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| `Extension not connected` | Ensure the Browser Bridge extension is installed and enabled in `chrome://extensions` |
+| Empty data or `Unauthorized` | Your session may have expired — log in to the site in Chrome and retry |
+| `attach failed: Cannot access a chrome-extension:// URL` | Another extension may be interfering; try disabling others temporarily |
+| Exit code `77` | Not logged in to target site — log in and rerun |
+| Exit code `69` | Browser Bridge daemon not running — run `opencli doctor` |

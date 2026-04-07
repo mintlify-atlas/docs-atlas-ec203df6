@@ -1,0 +1,212 @@
+---
+title: "Architecture"
+description: "How opencli is structured internally: dual-engine design, core modules, authentication strategies, and directory layout."
+---
+
+OpenCLI is built on a **Dual-Engine Architecture** that supports both declarative YAML pipelines and programmatic TypeScript adapters, unified behind a single command registry.
+
+## High-level diagram
+
+```
+┌─────────────────────────────────────────────────────┐
+│                     opencli CLI                      │
+│              (Commander.js entry point)               │
+├─────────────────────────────────────────────────────┤
+│                   Engine Layer                        │
+│  ┌──────────────┐  ┌──────────────┐  ┌────────────┐ │
+│  │   Registry   │  │   Dynamic    │  │   Output   │ │
+│  │  (commands)  │  │   Loader     │  │ Formatter  │ │
+│  └──────────────┘  └──────────────┘  └────────────┘ │
+├─────────────────────────────────────────────────────┤
+│                 Adapter Layer                         │
+│  ┌─────────────────┐  ┌──────────────────────────┐  │
+│  │  YAML Pipeline  │  │  TypeScript Adapters     │  │
+│  │  (declarative)  │  │  (browser/desktop/AI)    │  │
+│  └─────────────────┘  └──────────────────────────┘  │
+├─────────────────────────────────────────────────────┤
+│              Connection Layer                         │
+│  ┌─────────────────┐  ┌──────────────────────────┐  │
+│  │ Browser Bridge  │  │  CDP (Chrome DevTools)   │  │
+│  │ (Extension+WS)  │  │  (Electron apps)         │  │
+│  └─────────────────┘  └──────────────────────────┘  │
+└─────────────────────────────────────────────────────┘
+```
+
+## Dual-engine architecture
+
+### YAML pipeline engine
+
+YAML adapters are declarative definitions that describe HTTP fetches and data transformations. The pipeline runner executes steps sequentially:
+
+- **fetch** — HTTP request with configurable auth strategy (cookie jar, custom headers, public)
+- **map** — Data transformation with template expressions
+- **filter** — Conditional row filtering
+- **limit** — Result truncation
+- **download** — Media download support
+
+YAML adapters require no compilation and are loaded dynamically at startup. Dropping a `.yaml` file into `clis/<site>/` is sufficient for auto-registration.
+
+### TypeScript adapter engine
+
+TypeScript adapters are modules that export a `cli()` registration call. They have full access to the browser page API for DOM interaction, network interception, and JavaScript evaluation. Adapters are loaded lazily at command execution time via ESM dynamic imports. The `src/execution.ts` module handles argument validation before the adapter function is invoked.
+
+---
+
+## Core modules
+
+### Registry (`src/registry.ts`)
+
+Central command registry. All adapters register their commands via the `cli()` function with metadata:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `site` | string | Site/group name (e.g. `bilibili`, `hackernews`) |
+| `name` | string | Command name within the site |
+| `description` | string | Human-readable description |
+| `domain` | string | Target domain for request routing |
+| `strategy` | Strategy | Authentication strategy (see table below) |
+| `args` | Arg[] | Positional and named argument definitions |
+| `columns` | string[] | Field names for table output formatting |
+| `browser` | boolean | Whether the command requires a browser page |
+| `aliases` | string[] | Alternative command names |
+
+### Discovery (`src/discovery.ts`)
+
+CLI discovery and manifest loading. Runs at startup to:
+
+1. Scan built-in `clis/` directory for YAML and TypeScript adapter files
+2. Scan user `~/.opencli/clis/` for custom adapters
+3. Scan `~/.opencli/plugins/` for installed plugins
+4. Parse YAML pipeline definitions and register them in the registry
+5. Load TypeScript modules and execute their top-level `cli()` registration calls
+
+### Execution (`src/execution.ts`)
+
+Command execution pipeline:
+
+1. Argument validation against the adapter's `args` schema
+2. Lazy loading of the adapter module (TypeScript adapters only)
+3. Browser session acquisition (if `browser: true`)
+4. Invocation of the adapter `func(page, kwargs)` handler
+5. Output formatting via `src/output.ts`
+
+### Commander Adapter (`src/commanderAdapter.ts`)
+
+Bridges Registry commands to Commander.js subcommands. Responsibilities:
+
+- Creates a Commander subcommand for each registered site and command
+- Maps positional args and named options from the registry schema to Commander flags
+- Wires browser session lifecycle (acquire → execute → release)
+- Handles error rendering with emoji-coded severity and actionable hints
+- Isolates all Commander-specific logic so the core registry is framework-agnostic
+
+### Browser (`src/browser/`)
+
+Manages connections to Chrome or Chromium via the Browser Bridge extension. The extension connects to the micro-daemon over WebSocket (`ws://localhost:19825/ext`). CLI commands communicate with the daemon over HTTP (`http://localhost:19825/command`).
+
+**Daemon architecture:**
+
+```
+CLI → HTTP POST /command → daemon → WebSocket → Extension → Chrome tab
+                                        ↑
+                                   Result flows back
+```
+
+**Security model:**
+- Origin check — rejects HTTP/WS requests from non `chrome-extension://` origins
+- Custom header requirement — all non-ping HTTP requests must include `X-OpenCLI`
+- No CORS headers — browser-initiated fetches are blocked by default
+- Body size limit — 1 MB maximum to prevent OOM
+
+The daemon auto-exits after 4 hours of inactivity (configurable via `OPENCLI_DAEMON_TIMEOUT`).
+
+### Pipeline (`src/pipeline/`)
+
+The YAML pipeline engine. Step implementations live in `src/pipeline/steps/`:
+
+| Step | File | Purpose |
+|------|------|---------|
+| `fetch` | `steps/fetch.ts` | HTTP requests with strategy-aware auth |
+| `map` | `steps/map.ts` | Data transformation with template expressions |
+| `limit` | `steps/limit.ts` | Result truncation |
+| `filter` | `steps/filter.ts` | Conditional row filtering |
+| `download` | `steps/download.ts` | Media file download |
+
+Template expressions in `map` steps use `{{field}}` syntax with dot-path access and built-in helpers.
+
+### Output (`src/output.ts`)
+
+Unified output formatting for all commands. Supported formats:
+
+| Format | Flag value | Use case |
+|--------|-----------|----------|
+| Table | `table` | Default; human-readable grouped display |
+| JSON | `json` | Machine-readable; pipe to `jq` or LLMs |
+| YAML | `yaml` | Configuration-friendly structured output |
+| Markdown | `md` | Documentation, clipboard-friendly |
+| CSV | `csv` | Spreadsheets, data analysis |
+
+---
+
+## Authentication strategies
+
+OpenCLI uses a 5-tier authentication model. Each adapter declares its strategy at registration time.
+
+| Strategy | How it works | When to use |
+|----------|-------------|-------------|
+| `public` | Direct HTTP fetch, no auth | Public APIs (HackerNews, BBC, Reddit public endpoints) |
+| `cookie` | Reuses Chrome cookies via the Browser Bridge | Logged-in sites (Bilibili, Zhihu, Twitter) |
+| `header` | Custom auth headers (e.g. `Authorization: Bearer`) | API-key based services |
+| `intercept` | Intercepts network requests from the browser page | GraphQL/XHR APIs (Twitter, Xiaohongshu) |
+| `ui` | DOM interaction via accessibility snapshot | Desktop apps, write operations, multi-step flows |
+
+<Note>
+The `cookie` strategy never extracts or stores cookies locally — it instructs the Browser Bridge extension to attach the browser's existing session cookies to requests. Your credentials never leave the browser.
+</Note>
+
+---
+
+## Directory structure
+
+```
+src/
+├── main.ts              # Entry point: discovery, hooks, completion fast-path
+├── cli.ts               # Commander.js setup + all built-in commands
+├── commanderAdapter.ts  # Registry → Commander bridge
+├── discovery.ts         # CLI discovery, manifest loading, YAML parsing
+├── execution.ts         # Arg validation, command execution
+├── registry.ts          # Command registry, cli() registration function
+├── serialization.ts     # Command serialization helpers
+├── runtime.ts           # Browser session & timeout management
+├── errors.ts            # Typed error classes and exit code table
+├── output.ts            # Output formatting (table/json/yaml/md/csv)
+├── doctor.ts            # Diagnostic tool
+├── completion.ts        # Shell tab-completion script generators
+├── plugin.ts            # Plugin install/update/uninstall/list
+├── browser/             # Browser Bridge connection (WebSocket daemon client)
+├── pipeline/            # YAML pipeline engine
+│   ├── runner.ts
+│   ├── template.ts
+│   ├── transform.ts
+│   └── steps/
+│       ├── fetch.ts
+│       ├── map.ts
+│       ├── limit.ts
+│       ├── filter.ts
+│       └── download.ts
+└── clis/                # Built-in site adapters
+    ├── twitter/
+    ├── reddit/
+    ├── bilibili/
+    ├── cursor/
+    └── ...
+```
+
+### User directories
+
+| Path | Purpose |
+|------|---------|
+| `~/.opencli/clis/` | User-authored custom adapters (YAML or TypeScript) |
+| `~/.opencli/plugins/` | Installed plugins (symlinks for monorepo sub-plugins) |
+| `~/.opencli/monorepos/` | Shared monorepo clones for multi-plugin repositories |
+| `~/.opencli/plugins.lock.json` | Plugin lock file tracking sources and commit hashes |

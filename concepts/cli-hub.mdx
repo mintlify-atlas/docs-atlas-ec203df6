@@ -1,0 +1,167 @@
+---
+title: "CLI Hub"
+description: "OpenCLI as a universal hub for discovering, auto-installing, and passing through commands to any external CLI tool."
+---
+
+The CLI Hub turns OpenCLI into a unified entry point for all your command-line tools. Instead of remembering which tool to call for which task, you run everything through `opencli` — it handles discovery, auto-installation, and passthrough execution transparently.
+
+```bash
+opencli gh pr list --limit 5        # GitHub CLI
+opencli docker ps                    # Docker
+opencli vercel deploy --prod         # Vercel
+opencli list                         # See everything available
+```
+
+## How It Works
+
+When you invoke `opencli <external-tool> [args...]`, OpenCLI:
+
+1. Looks up the tool in its external CLI registry
+2. Checks if the binary is installed on your system
+3. If missing, **auto-installs** it via the appropriate package manager (e.g. `brew install gh`)
+4. Re-executes the original command transparently — you never notice the install happened
+5. All subsequent calls pass through directly with zero overhead
+
+This means AI agents and scripts never need to check if a tool is present before using it.
+
+## Registering a Local CLI
+
+Any CLI tool you already have installed can be registered so it appears in `opencli list` alongside built-in commands:
+
+```bash
+opencli register mycli
+```
+
+After registration, `opencli mycli [args...]` passes through to `mycli`, and the tool is discoverable via `opencli list` for AI agents.
+
+<Note>
+Registered tools participate in the same discovery mechanism as built-in adapters. AI agents using `opencli list` will see your registered CLIs automatically.
+</Note>
+
+## Built-in External CLIs
+
+The following external CLIs are pre-configured and ready to use:
+
+### gh — GitHub CLI
+
+GitHub CLI for repos, PRs, issues, releases, and gists.
+
+```bash
+opencli gh pr list --limit 5
+opencli gh issue create --title "Bug report" --body "..."
+opencli gh repo clone owner/repo
+opencli gh release list
+```
+
+**Auto-install**: `brew install gh`
+
+---
+
+### docker — Docker
+
+Docker command-line interface for containers, images, and volumes.
+
+```bash
+opencli docker ps
+opencli docker images
+opencli docker run -it ubuntu bash
+opencli docker compose up -d
+```
+
+**Auto-install**: `brew install --cask docker`
+
+---
+
+### obsidian — Obsidian Vault Management
+
+Obsidian CLI for notes, search, tags, tasks, and sync.
+
+```bash
+opencli obsidian search query="AI"
+opencli obsidian list
+opencli obsidian open "My Note"
+```
+
+**Auto-install**: `brew install --cask obsidian`
+
+---
+
+### lark-cli — Lark/Feishu
+
+Lark/Feishu CLI with 200+ commands covering messages, documents, spreadsheets, calendar, and tasks. Designed for humans and AI agents.
+
+```bash
+opencli lark-cli calendar +agenda
+opencli lark-cli msg send --to user "hello"
+opencli lark-cli doc list
+```
+
+**Auto-install**: `npm install -g @larksuite/cli`
+
+---
+
+### dws — DingTalk Workspace CLI
+
+DingTalk cross-platform CLI for messages, docs, calendar, contacts, and more.
+
+```bash
+opencli dws msg send --to user "hello"
+opencli dws calendar list
+opencli dws contacts search "name"
+```
+
+**Auto-install**: `curl -fsSL https://raw.githubusercontent.com/DingTalk-Real-AI/dingtalk-workspace-cli/main/scripts/install.sh | sh`
+
+---
+
+### wecom-cli — WeCom / 企业微信
+
+WeCom open platform CLI for contacts, todos, meetings, messages, calendar, docs, and smart sheets.
+
+```bash
+opencli wecom-cli msg send --to user "hello"
+opencli wecom-cli calendar list
+opencli wecom-cli contacts search "name"
+```
+
+**Auto-install**: `npm install -g @wecom/cli`
+
+---
+
+### vercel — Vercel
+
+Vercel CLI for deploying projects, managing domains, environment variables, logs, and serverless functions.
+
+```bash
+opencli vercel deploy --prod
+opencli vercel domains list
+opencli vercel env add MY_VAR production
+opencli vercel logs my-deployment
+```
+
+**Auto-install**: `npm install -g vercel`
+
+---
+
+## Summary Table
+
+| External CLI | Description | Example |
+|--------------|-------------|---------|
+| **gh** | GitHub CLI — repos, PRs, issues, releases, gists | `opencli gh pr list --limit 5` |
+| **docker** | Docker command-line interface | `opencli docker ps` |
+| **obsidian** | Obsidian vault management — notes, search, tags, tasks, sync | `opencli obsidian search query="AI"` |
+| **lark-cli** | Lark/Feishu — messages, docs, calendar, tasks, 200+ commands | `opencli lark-cli calendar +agenda` |
+| **dws** | DingTalk Workspace — messages, docs, calendar, contacts | `opencli dws msg send --to user "hello"` |
+| **wecom-cli** | WeCom/企业微信 — contacts, todos, meetings, messages, calendar | `opencli wecom-cli msg send --to user "hello"` |
+| **vercel** | Vercel — deploy projects, manage domains, env vars, logs | `opencli vercel deploy --prod` |
+
+## For AI Agents
+
+The CLI Hub is designed with AI agent workflows in mind:
+
+- **Unified discovery**: `opencli list` returns all built-in adapters, external CLIs, and registered local tools in a single output
+- **Zero setup**: agents never need to check if a tool is installed — auto-install handles it
+- **Consistent interface**: every tool follows the same `opencli <tool> <command> [args]` invocation pattern
+- **Structured output**: external CLI output passes through unchanged; built-in adapters support `--format json` for machine-readable output
+
+Configure `opencli list` in your `AGENT.md` or `.cursorrules` to give AI agents automatic awareness of all available tools.

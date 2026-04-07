@@ -1,0 +1,270 @@
+---
+title: "AI Discovery Workflow"
+description: "The OpenCLI adapter generation pipeline — one-shot mode, deep explore, synthesize, cascade auth strategies, and validate."
+---
+
+OpenCLI provides an AI-native pipeline for discovering APIs and generating CLI adapters from any website. You can run the entire pipeline in a single command (quick mode) or step through it manually for full control (full mode).
+
+## Pipeline Overview
+
+```
+URL + goal
+    │
+    ▼
+┌─────────────┐     ┌─────────────┐     ┌──────────────┐     ┌───────────┐
+│  1. explore  │ ──▶ │ 2. synthesize│ ──▶ │  3. cascade  │ ──▶ │ 4. validate│
+│  (discover) │     │  (generate) │     │  (auth probe)│     │  (verify) │
+└─────────────┘     └─────────────┘     └──────────────┘     └───────────┘
+       │                   │                    │
+       ▼                   ▼                    ▼
+ manifest.json        candidates/          best strategy
+ endpoints.json        *.yaml              (PUBLIC / COOKIE
+ capabilities.json                          / HEADER / ...)
+ auth.json
+```
+
+## Quick Mode (One-Shot)
+
+Generate a complete CLI command from a single URL and one-line goal description. Four internal steps run automatically: explore → synthesize → rank candidates → register.
+
+```bash
+opencli generate https://example.com --goal "trending"
+opencli generate https://news.ycombinator.com --goal "top stories"
+opencli generate https://reddit.com/r/programming --goal "hot posts"
+```
+
+<Note>
+One-shot mode is best for generating a single, focused command. For discovering all capabilities of an unfamiliar site, use the full mode workflow below.
+</Note>
+
+Internally, `generate` calls `exploreUrl` then `synthesizeFromExplore`, selects the candidate whose name best matches your goal, and writes it to `.opencli/explore/<site>/candidates/`. Copy the chosen `.yaml` file to `~/.opencli/clis/<site>/` to register it permanently.
+
+## Full Mode (Explorer Workflow)
+
+<Steps>
+  <Step title="Deep Explore">
+    Navigate to the target URL, auto-scroll to trigger lazy-loaded APIs, capture all network traffic, and analyze JSON responses to infer CLI capabilities.
+
+    ```bash
+    opencli explore https://example.com --site mysite
+    ```
+
+    Additional options:
+
+    ```bash
+    # Click specific buttons to trigger lazy-loaded APIs
+    opencli explore https://www.bilibili.com/video/BV1xx --site bilibili --auto --click "字幕,CC"
+
+    # Increase wait time for slow-loading SPAs
+    opencli explore https://example.com --site mysite --wait 6
+    ```
+
+    **Output artifacts** written to `.opencli/explore/<site>/`:
+
+    | File | Contents |
+    |------|----------|
+    | `manifest.json` | Site metadata, detected framework (Vue2/3, React, Next.js, Pinia, Vuex), explored timestamp |
+    | `endpoints.json` | Discovered API endpoints sorted by data richness — URL pattern, method, response type, auth indicators |
+    | `capabilities.json` | Inferred CLI capabilities (`hot`, `search`, `feed`…) with confidence scores and recommended args |
+    | `auth.json` | Authentication strategy detection — top strategy, auth indicators, framework context |
+    | `stores.json` | Pinia/Vuex store names and available actions (written only when stores are detected) |
+
+    The explore engine runs these steps internally:
+    1. Navigate to the URL and wait for page load
+    2. Auto-scroll 3× to trigger lazy-loading
+    3. Optionally click labeled buttons (e.g. `--click "字幕"`) to uncover hidden APIs
+    4. Capture all network traffic (XHR + Fetch)
+    5. Re-fetch JSON endpoints in an isolated iframe to get response bodies
+    6. Detect frontend framework (Vue, React, Next.js, Pinia, Vuex)
+    7. Discover Pinia/Vuex store names and actions
+    8. Analyze endpoints: deduplicate, score by data richness, infer capabilities
+    9. Write all artifacts to `.opencli/explore/<site>/`
+  </Step>
+
+  <Step title="Synthesize">
+    Generate YAML adapter candidates from the explore artifacts. Reads `manifest.json`, `endpoints.json`, and `capabilities.json` and produces ready-to-use YAML pipelines.
+
+    ```bash
+    opencli synthesize mysite
+    ```
+
+    Synthesize picks the top capabilities, matches each to its best endpoint, and generates a YAML pipeline following the same patterns as hand-written adapters:
+
+    - **Public API** (`strategy: public`, `browser: false`) — direct `fetch` step
+    - **Cookie API** (`strategy: cookie`, `browser: true`) — `navigate` + `evaluate` with `credentials: 'include'`
+    - **Store Action** (`strategy: store-action`) — `navigate` + `wait` + `tap` step for Pinia/Vuex sites
+
+    Output is written to `.opencli/explore/<site>/candidates/`:
+
+    ```
+    .opencli/explore/mysite/candidates/
+    ├── hot.yaml
+    ├── search.yaml
+    ├── feed.yaml
+    └── candidates.json   ← index of all generated candidates
+    ```
+
+    Copy any candidate to `~/.opencli/clis/<site>/` to register it immediately.
+  </Step>
+
+  <Step title="Strategy Cascade (Auth Probe)">
+    Automatically probe an API endpoint through the authentication strategy tiers, starting from the simplest and stopping as soon as one works.
+
+    ```bash
+    opencli cascade https://api.example.com/data
+    opencli cascade https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total
+    ```
+
+    The cascade runs `PUBLIC → COOKIE → HEADER` in order:
+
+    ```
+    fetch(url) returns data?
+      → PUBLIC (no auth, no browser needed)
+    fetch(url, {credentials:'include'}) returns data?
+      → COOKIE (reuse Chrome login session)
+    fetch(url, {credentials:'include', headers:{X-Csrf-Token}}) returns data?
+      → HEADER (CSRF token or Bearer required)
+    ```
+
+    Sample output:
+
+    ```
+    Strategy Cascade: cookie (90% confidence)
+      ❌ public [401]
+      ✅ cookie [200]
+    ```
+
+    Use the reported strategy in your adapter's `strategy:` field.
+  </Step>
+
+  <Step title="Validate and Test">
+    Validate the generated YAML adapter definitions and run a smoke test.
+
+    ```bash
+    opencli validate                             # Validate all registered YAML adapters
+    opencli validate mysite                      # Validate only mysite adapters
+    opencli mysite hot --limit 3 -f json         # Run the command and verify output
+    opencli mysite hot --limit 3 -v              # Verbose mode: show pipeline step-by-step
+    ```
+
+    A successful run with `-f json` confirms the adapter is working and producing parseable structured output.
+  </Step>
+</Steps>
+
+## 5-Tier Authentication Strategy
+
+The explore and cascade commands use a decision tree to select the minimum-privilege authentication strategy:
+
+| Tier | Strategy | Speed | When to Use | Examples |
+|------|----------|-------|-------------|---------|
+| 1 | `public` | ~1s | Public API, no login required | HackerNews, V2EX, arXiv |
+| 2 | `cookie` | ~7s | Cookie-based auth via Chrome session | Bilibili, Zhihu, Reddit |
+| 3 | `header` | ~7s | Requires CSRF token or Bearer header | Twitter GraphQL |
+| 4 | `intercept` | ~10s | Complex request signing (XHR/Fetch intercept) | Xiaohongshu (Pinia + XHR) |
+| 5 | `ui` | ~15s+ | No JSON API — pure DOM interaction | Legacy sites |
+
+```
+Direct fetch(url) returns data?
+  → ✅ Tier 1: public  (fastest, no browser)
+  → ❌
+      fetch(url, {credentials:'include'}) works?
+        → ✅ Tier 2: cookie  (most common)
+        → ❌
+            Add Bearer / CSRF headers → works?
+              → ✅ Tier 3: header
+              → ❌
+                  Site uses Pinia/Vuex Store?
+                    → ✅ Tier 4: intercept (store-action tap)
+                    → ❌ Tier 5: ui  (last resort)
+```
+
+<Note>
+`opencli cascade` only probes Tiers 1–3 automatically. Tiers 4 and 5 require manual investigation via `opencli explore --auto` or the `opencli-explorer` skill.
+</Note>
+
+## Full Workflow Example
+
+```bash
+# 1. One-shot (fastest path)
+opencli generate https://lobste.rs --goal "hot"
+
+# — OR — full manual workflow:
+
+# 2. Deep explore
+opencli explore https://lobste.rs --site lobsters
+
+# 3. Inspect artifacts
+cat .opencli/explore/lobsters/capabilities.json
+cat .opencli/explore/lobsters/endpoints.json
+
+# 4. Probe auth strategy for the top endpoint
+opencli cascade https://lobste.rs/hottest.json
+
+# 5. Synthesize YAML adapters
+opencli synthesize lobsters
+
+# 6. Review generated candidates
+ls .opencli/explore/lobsters/candidates/
+cat .opencli/explore/lobsters/candidates/hot.yaml
+
+# 7. Install the adapter
+mkdir -p ~/.opencli/clis/lobsters
+cp .opencli/explore/lobsters/candidates/hot.yaml ~/.opencli/clis/lobsters/
+
+# 8. Validate and test
+opencli validate lobsters
+opencli lobsters hot --limit 5 -f json
+```
+
+## Explore Artifacts in Detail
+
+After `opencli explore`, the output directory contains fully structured JSON that AI agents can read to make adapter decisions without re-running any browser commands:
+
+```json
+// .opencli/explore/mysite/manifest.json
+{
+  "site": "mysite",
+  "target_url": "https://example.com",
+  "final_url": "https://example.com/",
+  "title": "Example Site",
+  "framework": { "react": true, "nextjs": true },
+  "stores": [],
+  "top_strategy": "cookie",
+  "explored_at": "2026-04-07T10:00:00.000Z"
+}
+```
+
+```json
+// .opencli/explore/mysite/endpoints.json (excerpt)
+[
+  {
+    "pattern": "/api/v2/hot",
+    "method": "GET",
+    "url": "https://example.com/api/v2/hot?limit=20",
+    "status": 200,
+    "contentType": "application/json",
+    "queryParams": ["limit"],
+    "itemPath": "data.list",
+    "itemCount": 20,
+    "detectedFields": { "title": "title", "url": "link", "score": "score" },
+    "authIndicators": ["cookie"]
+  }
+]
+```
+
+```json
+// .opencli/explore/mysite/capabilities.json (excerpt)
+[
+  {
+    "name": "hot",
+    "description": "mysite hot",
+    "strategy": "cookie",
+    "endpoint": "/api/v2/hot",
+    "itemPath": "data.list",
+    "recommendedColumns": ["title", "url", "score"],
+    "recommendedArgs": [
+      { "name": "limit", "type": "int", "required": false, "default": 20 }
+    ]
+  }
+]
+```

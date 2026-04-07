@@ -1,0 +1,118 @@
+---
+title: "OpenCLI for AI Agents"
+description: "How OpenCLI is built for AI agents — structured JSON output, zero LLM cost, deterministic execution, and direct browser control via the opencli-operate skill."
+---
+
+OpenCLI is built from the ground up with AI agents as first-class consumers. Every command produces structured, pipeable output at zero token cost. The same command run 10,000 times returns the same schema every time.
+
+## Why OpenCLI for AI Agents
+
+<CardGroup cols={2}>
+  <Card title="Zero LLM Cost" icon="circle-dollar-to-slot">
+    No tokens consumed at runtime. Commands execute deterministically — no inference, no variability, no latency from model calls.
+  </Card>
+  <Card title="Structured JSON Output" icon="brackets-curly">
+    Every built-in command supports `--format json`. Pipe directly to `jq`, feed to your agent's tool calls, or forward to downstream systems.
+  </Card>
+  <Card title="Deterministic Execution" icon="check-double">
+    Same command, same output schema, every time. Pipeable, scriptable, and safe for CI pipelines.
+  </Card>
+  <Card title="Browser Session Reuse" icon="browser">
+    Reuses Chrome/Chromium login sessions. Your credentials never leave the browser — no API keys, no OAuth flows to manage.
+  </Card>
+</CardGroup>
+
+## Auto-Discovery via AGENT.md
+
+Configure `opencli list` in your `AGENT.md` or `.cursorrules` so the AI agent automatically discovers all available tools on startup:
+
+```bash
+# In AGENT.md or .cursorrules
+opencli list -f json   # Returns all registered commands as structured JSON
+```
+
+The `list` command returns every registered command — built-in adapters, registered external CLIs, and custom adapters dropped into `~/.opencli/clis/` — in a single query. Your agent can cache this at session start and route all subsequent tool calls through OpenCLI.
+
+<Tip>
+Run `opencli list` once at agent startup to build a dynamic tool registry. No hardcoded command lists needed — new adapters appear automatically.
+</Tip>
+
+## Direct Browser Control — the `opencli-operate` Skill
+
+Load the `opencli-operate` skill to give any AI agent direct, step-by-step control of Chrome:
+
+```bash
+# Install skills
+npx skills add jackwener/opencli
+
+# Or install only the operate skill
+npx skills add jackwener/opencli --skill opencli-operate
+```
+
+The `operate` command exposes a complete browser automation API reusing your existing Chrome login session:
+
+| Category | Operations |
+|----------|-----------|
+| **Navigation** | `open`, `back`, `scroll` |
+| **Inspection** | `state`, `screenshot` |
+| **Data extraction** | `get title/url/text/value/html/attributes`, `eval`, `network` |
+| **Interaction** | `click`, `type`, `select`, `keys`, `wait` |
+| **Adapter development** | `init`, `verify` |
+| **Session** | `close` |
+
+The `state` command returns a structured DOM with `[N]` element indices — zero token cost, no vision model needed. Use indices with `click <N>` and `type <N> "text"` to interact with any element.
+
+```bash
+opencli operate open https://example.com && opencli operate state
+opencli operate click 5 && opencli operate wait text "Loaded"
+opencli operate eval "JSON.stringify([...document.querySelectorAll('h2')].map(e => e.textContent))"
+opencli operate network --detail 0   # Inspect captured API response body
+```
+
+See [AI Skills](/ai/skills) for the full `opencli-operate` skill reference.
+
+## Supported AI Coding Agents
+
+OpenCLI skills are compatible with any agent that supports skill/rule files:
+
+- **Claude Code** — load skills via `npx skills add jackwener/opencli`
+- **Cursor** — place skill content in `.cursorrules`
+- **Any MCP-compatible agent** — skills are plain Markdown instruction files
+
+## Quick Reference — AI-Relevant Commands
+
+```bash
+# Discovery
+opencli list -f json                              # All available commands
+opencli list | grep <site>                        # Filter by site
+
+# AI-native adapter generation
+opencli generate <url> --goal "trending"          # One-shot: explore → synthesize → register
+opencli explore <url> --site mysite               # Deep explore: discover APIs + capabilities
+opencli synthesize mysite                         # Generate YAML adapters from explore output
+opencli cascade https://api.example.com/endpoint  # Auto-probe auth: PUBLIC → COOKIE → HEADER
+
+# Browser automation (operate)
+opencli operate open <url>                        # Open URL in Chrome
+opencli operate state                             # Inspect DOM (structured, indexed)
+opencli operate click <N>                         # Click element by index
+opencli operate type <N> "text"                   # Type into element
+opencli operate network                           # Show captured API requests
+opencli operate init site/command                 # Generate adapter scaffold
+opencli operate verify site/command               # Test adapter end-to-end
+
+# Diagnostics
+opencli doctor                                    # Check extension + daemon connectivity
+opencli validate [site]                           # Validate adapter YAML definitions
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="AI Discovery Workflow" href="/ai/workflow">
+    Explore the full adapter generation pipeline: one-shot mode, deep explore, synthesize, cascade, and validate.
+  </Card>
+  <Card title="AI Skills" href="/ai/skills">
+    Install and use prebuilt skill files that teach AI agents how to use OpenCLI — browser automation, adapter development, and more.
+  </Card>
+</CardGroup>

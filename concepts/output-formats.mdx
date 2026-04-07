@@ -1,0 +1,206 @@
+---
+title: "Output Formats"
+description: "All output formats supported by OpenCLI commands, how to use the --format flag, verbose mode, and piping to other tools."
+---
+
+All built-in OpenCLI commands produce structured output that can be rendered in multiple formats. The default is an interactive terminal table, but you can switch to JSON, YAML, Markdown, or CSV for scripting, piping, and AI workflows.
+
+## Supported Formats
+
+| Format | Flag value | Best for |
+|--------|-----------|----------|
+| `table` | `table` | Interactive terminal output (default) |
+| `json` | `json` | Piping to `jq`, LLMs, scripts |
+| `yaml` | `yaml` or `yml` | Config-style output, readable structured data |
+| `md` | `md` or `markdown` | Markdown tables for documentation or chat |
+| `csv` | `csv` | Spreadsheets, data analysis |
+
+## Using the --format Flag
+
+Use `--format` or its shorthand `-f` to select an output format:
+
+```bash
+opencli bilibili hot --format json
+opencli bilibili hot -f json
+opencli bilibili hot -f yaml
+opencli bilibili hot -f md
+opencli bilibili hot -f csv
+```
+
+<Tabs>
+  <Tab title="table (default)">
+    ```bash
+    opencli hackernews top --limit 3
+    ```
+
+    ```
+      HackerNews Top Stories
+
+    ┌────────────────────────────────────────────┬───────┬──────────────────────────────┐
+    │ Title                                      │ Score │ Url                          │
+    ├────────────────────────────────────────────┼───────┼──────────────────────────────┤
+    │ Show HN: I built a CLI for any website     │  834  │ https://github.com/...       │
+    ├────────────────────────────────────────────┼───────┼──────────────────────────────┤
+    │ Ask HN: What's your terminal setup?        │  612  │ https://news.ycombinator...   │
+    ├────────────────────────────────────────────┼───────┼──────────────────────────────┤
+    │ The return of the command line             │  509  │ https://example.com/...      │
+    └────────────────────────────────────────────┴───────┴──────────────────────────────┘
+    3 items · 1.2s
+    ```
+  </Tab>
+  <Tab title="json">
+    ```bash
+    opencli hackernews top --limit 3 -f json
+    ```
+
+    ```json
+    [
+      {
+        "title": "Show HN: I built a CLI for any website",
+        "score": 834,
+        "url": "https://github.com/..."
+      },
+      {
+        "title": "Ask HN: What's your terminal setup?",
+        "score": 612,
+        "url": "https://news.ycombinator.com/..."
+      },
+      {
+        "title": "The return of the command line",
+        "score": 509,
+        "url": "https://example.com/..."
+      }
+    ]
+    ```
+  </Tab>
+  <Tab title="yaml">
+    ```bash
+    opencli hackernews top --limit 3 -f yaml
+    ```
+
+    ```yaml
+    - title: Show HN: I built a CLI for any website
+      score: 834
+      url: https://github.com/...
+    - title: Ask HN: What's your terminal setup?
+      score: 612
+      url: https://news.ycombinator.com/...
+    - title: The return of the command line
+      score: 509
+      url: https://example.com/...
+    ```
+  </Tab>
+  <Tab title="md">
+    ```bash
+    opencli hackernews top --limit 3 -f md
+    ```
+
+    ```
+    | title | score | url |
+    | --- | --- | --- |
+    | Show HN: I built a CLI for any website | 834 | https://github.com/... |
+    | Ask HN: What's your terminal setup? | 612 | https://news.ycombinator.com/... |
+    | The return of the command line | 509 | https://example.com/... |
+    ```
+  </Tab>
+  <Tab title="csv">
+    ```bash
+    opencli hackernews top --limit 3 -f csv
+    ```
+
+    ```
+    title,score,url
+    Show HN: I built a CLI for any website,834,https://github.com/...
+    Ask HN: What's your terminal setup?,612,https://news.ycombinator.com/...
+    The return of the command line,509,https://example.com/...
+    ```
+  </Tab>
+</Tabs>
+
+## Auto-format in Non-TTY Environments
+
+When stdout is not a terminal (e.g. piped to another command or a file), OpenCLI automatically downgrades from `table` to `yaml` unless you explicitly pass `-f`:
+
+```bash
+# Interactive terminal → table
+opencli bilibili hot
+
+# Piped → auto-switches to yaml
+opencli bilibili hot | cat
+
+# Explicit format is always honored, even when piped
+opencli bilibili hot -f json | jq '.[].title'
+```
+
+You can also set a default format for all commands via the `OUTPUT` environment variable:
+
+```bash
+OUTPUT=json opencli bilibili hot
+```
+
+## Verbose Mode
+
+The `-v` flag enables pipeline debug output, showing each step as it executes:
+
+```bash
+opencli bilibili hot -v
+```
+
+This prints intermediate pipeline state to stderr, which is useful for debugging YAML adapters or understanding what data each step is producing. Your normal output is still written to stdout, so piping still works:
+
+```bash
+opencli bilibili hot -v -f json | jq '.[].title'
+```
+
+## Piping to Other Tools
+
+JSON output integrates naturally with common Unix tools and AI workflows:
+
+```bash
+# Filter with jq
+opencli bilibili hot -f json | jq '.[].title'
+
+# Extract specific fields
+opencli twitter trending -f json | jq '[.[] | {name, tweet_volume}]'
+
+# Feed to an LLM via stdin
+opencli hackernews top -f json | llm "Summarize these stories"
+
+# Save to file
+opencli reddit hot -f csv > reddit-hot.csv
+
+# Chain commands
+opencli bilibili hot -f json | jq -r '.[0].bvid' | xargs -I{} opencli bilibili download {}
+```
+
+## Exit Codes
+
+OpenCLI follows Unix `sysexits.h` conventions for shell pipeline and CI integration:
+
+| Code | Meaning | When |
+|------|---------|------|
+| `0` | Success | Command completed normally |
+| `1` | Generic error | Unexpected or unclassified failure |
+| `2` | Usage error | Bad arguments or unknown command |
+| `66` | Empty result | No data returned |
+| `69` | Service unavailable | Browser Bridge not connected |
+| `75` | Temporary failure | Command timed out — safe to retry |
+| `77` | Auth required | Not logged in to target site |
+| `78` | Config error | Missing credentials or bad config |
+| `130` | Interrupted | Ctrl-C / SIGINT |
+
+```bash
+# Check exit code
+opencli spotify status || echo "exit $?"
+
+# Auto-auth if not logged in
+opencli github issues 2>/dev/null
+[ $? -eq 77 ] && opencli github auth
+
+# Retry on timeout
+opencli bilibili hot || [ $? -eq 75 ] && opencli bilibili hot
+```
+
+<Note>
+For the full exit code reference, see [Exit Codes](/reference/exit-codes).
+</Note>

@@ -1,0 +1,129 @@
+---
+title: "Browser Bridge"
+description: "How OpenCLI connects to Chrome through a lightweight Chrome extension and micro-daemon to reuse your logged-in browser sessions."
+---
+
+The Browser Bridge is the mechanism that allows OpenCLI to interact with websites using your existing Chrome login session. It consists of two components: a **Chrome extension** that runs inside the browser, and a **micro-daemon** that acts as the bridge between your terminal and the extension.
+
+<Note>
+Browser commands reuse your Chrome login session. You must be logged into the target website in Chrome before running commands.
+</Note>
+
+## Architecture
+
+```
+┌─────────────┐     WebSocket      ┌──────────────┐     Chrome API     ┌─────────┐
+│  opencli    │ ◄──────────────► │  micro-daemon │ ◄──────────────► │  Chrome  │
+│  (Node.js)  │    localhost:19825  │  (auto-start) │    Extension       │ Browser  │
+└─────────────┘                    └──────────────┘                    └─────────┘
+```
+
+The daemon listens on `localhost:19825` and manages JSON-RPC messaging between CLI commands and the Chrome extension. The extension executes JavaScript in the context of web pages, with full access to the logged-in session.
+
+## How It Works
+
+1. **You run a browser command** — e.g. `opencli bilibili hot`
+2. **The daemon auto-starts** if not already running (no manual setup needed)
+3. **OpenCLI sends a JSON-RPC command** to the daemon via HTTP POST on `localhost:19825`
+4. **The daemon forwards the command** to the Chrome extension over WebSocket
+5. **The extension executes JavaScript** inside the target page context, with access to cookies and DOM
+6. **Results flow back** through the same chain to your terminal
+
+## Extension Installation
+
+<Steps>
+  <Step title="Download the extension">
+    Go to the [GitHub Releases page](https://github.com/jackwener/opencli/releases) and download the latest `opencli-extension.zip`.
+  </Step>
+  <Step title="Enable Developer Mode">
+    Open `chrome://extensions` in Chrome and enable **Developer mode** using the toggle in the top-right corner.
+  </Step>
+  <Step title="Load the extension">
+    Click **Load unpacked** and select the unzipped extension folder.
+  </Step>
+  <Step title="Verify connectivity">
+    Run the diagnostic command to confirm the extension and daemon are communicating:
+
+    ```bash
+    opencli doctor
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+For developers working from source, skip step 1 and select the `extension/` directory from the cloned repository when loading unpacked.
+</Tip>
+
+## Daemon Lifecycle
+
+The daemon is managed automatically — you do not need to start it manually.
+
+- **Auto-start**: The daemon spawns the first time you run any browser command.
+- **Idle timeout**: By default, the daemon exits after **4 hours** of inactivity. It only shuts down when both conditions are true: no CLI requests for the timeout period **and** no Chrome extension connected.
+- **Graceful shutdown**: On `SIGTERM` or `SIGINT`, all pending requests are rejected cleanly before exit.
+
+### Daemon Commands
+
+```bash
+opencli daemon status    # Check daemon state (PID, uptime, extension, memory)
+opencli daemon stop      # Graceful shutdown
+opencli daemon restart   # Stop then restart
+```
+
+The `status` command returns structured data including PID, uptime in seconds, whether the extension is connected, the extension version, pending request count, and memory usage in MB.
+
+You can also inspect the daemon directly:
+
+```bash
+curl localhost:19825/status    # Raw status JSON
+curl localhost:19825/logs      # Extension log ring buffer (last 200 entries)
+```
+
+### Timeout Configuration
+
+Override the idle timeout with the `OPENCLI_DAEMON_TIMEOUT` environment variable (value in **milliseconds**):
+
+```bash
+# Keep daemon alive for 1 hour
+OPENCLI_DAEMON_TIMEOUT=3600000 opencli bilibili hot
+
+# Keep daemon alive indefinitely (set to 0)
+OPENCLI_DAEMON_TIMEOUT=0 opencli daemon restart
+```
+
+| Environment Variable | Default | Description |
+|---------------------|---------|-------------|
+| `OPENCLI_DAEMON_TIMEOUT` | `14400000` (4 hours) | Idle timeout in milliseconds. Set to `0` for no timeout. |
+| `OPENCLI_DAEMON_PORT` | `19825` | Port the daemon listens on |
+| `OPENCLI_BROWSER_CONNECT_TIMEOUT` | `30` | Seconds to wait when connecting to browser |
+| `OPENCLI_BROWSER_COMMAND_TIMEOUT` | `60` | Seconds to wait for a command to complete |
+
+## Security Model
+
+The Browser Bridge is designed so that your credentials never leave the browser.
+
+OpenCLI reuses the login session that already exists in Chrome — it does not extract, transmit, or store your passwords, tokens, or cookies outside of the browser process. The extension executes requests inside the page context, where the browser's own cookie jar handles authentication automatically.
+
+The daemon implements multiple layers of defense against unauthorized access:
+
+| Protection | What it does |
+|-----------|-------------|
+| **Origin check** | HTTP and WebSocket requests from non-`chrome-extension://` origins are rejected with `403 Forbidden` |
+| **Custom header** | All requests (except `/ping`) must include the `X-OpenCLI` header, which browsers cannot attach to cross-origin requests |
+| **No CORS headers** | Responses never include `Access-Control-Allow-Origin`, preventing browser-based scripts from reading responses |
+| **Body size limit** | Request bodies are capped at 1 MB to prevent out-of-memory attacks |
+| **Loopback-only** | The daemon binds exclusively to `127.0.0.1`, making it unreachable from other machines on the network |
+| **WebSocket verification** | WebSocket upgrade requests are validated before the connection is established |
+
+<Warning>
+The daemon is reachable by any local process that can connect to `localhost:19825`. Avoid running OpenCLI in environments where untrusted local processes may be present.
+</Warning>
+
+## Troubleshooting
+
+| Symptom | Resolution |
+|---------|-----------|
+| `Extension not connected` | Check that the Browser Bridge extension is installed and enabled in `chrome://extensions` |
+| `attach failed: Cannot access a chrome-extension:// URL` | Another extension may be interfering. Try disabling other extensions temporarily |
+| Empty data or `Unauthorized` | Your Chrome login session may have expired. Navigate to the target site and log in again |
+| Daemon port conflicts | Another daemon instance may be running. Run `opencli daemon stop` then `opencli daemon restart` |

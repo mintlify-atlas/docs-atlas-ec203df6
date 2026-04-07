@@ -1,0 +1,287 @@
+---
+title: "AI Skills"
+description: "Prebuilt instruction sets that teach AI agents (Claude Code, Cursor) how to use OpenCLI — browser automation, adapter development, command reference, and smart search routing."
+---
+
+OpenCLI ships a set of **skills** — Markdown instruction files that teach AI agents how to use OpenCLI effectively. Each skill is a self-contained guide covering a specific workflow. Load them once; your agent knows what to do.
+
+## Installing Skills
+
+```bash
+# Install all OpenCLI skills at once
+npx skills add jackwener/opencli
+
+# Or install individual skills
+npx skills add jackwener/opencli --skill opencli-usage      # Command reference
+npx skills add jackwener/opencli --skill opencli-operate    # Browser automation for AI agents
+npx skills add jackwener/opencli --skill opencli-explorer   # Adapter development guide
+npx skills add jackwener/opencli --skill opencli-oneshot    # Quick single-command generation
+npx skills add jackwener/opencli --skill opencli-repair     # Diagnose and fix broken adapters
+npx skills add jackwener/opencli --skill smart-search       # Intelligent search routing
+```
+
+Skills work with Claude Code, Cursor (`.cursorrules`), and any agent that supports instruction file injection.
+
+## Available Skills
+
+<CardGroup cols={2}>
+  <Card title="opencli-operate" icon="mouse-pointer">
+    Direct browser control for AI agents. Navigate, click, type, extract, and screenshot any website using Chrome with existing login sessions.
+  </Card>
+  <Card title="opencli-explorer" icon="magnifying-glass">
+    Full guide for creating new adapters from scratch — API discovery, authentication strategy selection, YAML and TypeScript adapter writing, and testing.
+  </Card>
+  <Card title="opencli-oneshot" icon="bolt">
+    Quick 4-step template: open a page, capture the API, write a YAML adapter, test. Best for generating a single command from a specific URL and goal.
+  </Card>
+  <Card title="opencli-usage" icon="book">
+    Complete command reference for 79+ built-in adapters across browser-based, desktop (CDP/Electron), and public API categories.
+  </Card>
+  <Card title="opencli-repair" icon="wrench">
+    AI-driven adapter self-repair. Diagnose broken adapters when websites change their DOM, API, or auth flow using structured diagnostic output.
+  </Card>
+  <Card title="smart-search" icon="compass">
+    Intelligent search routing: determines the best OpenCLI source (AI or specialized) for any query and enforces per-site call budgets.
+  </Card>
+</CardGroup>
+
+## Skill Details
+
+<AccordionGroup>
+  <Accordion title="opencli-operate — Browser Automation for AI Agents">
+    Teaches the agent how to control Chrome step-by-step using existing login sessions. No passwords, no API keys — reuses the Chrome profile the user is already logged into.
+
+    **Critical rules the skill enforces:**
+    - Always use `state` to inspect the page (returns structured DOM with `[N]` indices, free and instant) — never use `screenshot` for navigation decisions
+    - Always use `click`/`type`/`select` for interaction — never use `eval` to click or type
+    - Chain commands aggressively with `&&` to minimize round trips
+    - Use `network` to discover JSON APIs before falling back to DOM scraping
+    - Use `eval` for data extraction only, wrapped in an IIFE to avoid variable conflicts
+
+    **Command cost model:**
+
+    | Cost | Commands |
+    |------|----------|
+    | Free & instant | `state`, `get *`, `eval`, `network`, `scroll`, `keys` |
+    | Free but changes page | `open`, `click`, `type`, `select`, `back` |
+    | Expensive (vision tokens) | `screenshot` — only when user needs a saved image |
+
+    **Core workflow the skill teaches:**
+    1. Navigate: `opencli operate open <url>`
+    2. Inspect: `opencli operate state` → elements with `[N]` indices
+    3. Interact: `click <N>`, `type <N> "text"`, `select <N> "option"`
+    4. Wait if needed: `wait selector ".loaded"` or `wait text "Success"`
+    5. Extract: `eval "JSON.stringify([...document.querySelectorAll('h2')].map(e=>e.textContent))"`
+    6. Discover APIs: `network` → `network --detail <N>`
+    7. Crystallize: `init site/command` → edit → `verify site/command`
+  </Accordion>
+
+  <Accordion title="opencli-explorer — Adapter Development Guide">
+    Comprehensive guide for creating new OpenCLI adapters from scratch. Covers the complete flow from API discovery to testing and publishing.
+
+    **What it teaches:**
+    - How to use the browser to actively discover lazy-loaded APIs (not just run `opencli explore` and wait)
+    - The 4-step core flow: Discover API → Choose strategy → Write adapter → Test
+    - When to use YAML vs TypeScript adapters
+    - Platform SDK helpers (e.g. Bilibili's `fetchJson`, `apiGet`, `wbiSign`)
+    - How to debug Pinia/Vuex store names and action names for `tap` steps
+    - Cascading request patterns for multi-step API chains (BVID → CID → subtitle)
+
+    **Strategy decision tree:**
+
+    ```
+    fetch(url) works?              → Tier 1: public  (YAML, browser: false)
+    fetch + credentials works?     → Tier 2: cookie  (YAML, navigate + evaluate)
+    Need CSRF / Bearer?            → Tier 3: header  (TS, extract token from cookie)
+    Site uses Pinia/Vuex?          → Tier 4: store-action (YAML tap step)
+    No JSON API at all?            → Tier 5: ui  (TS, page.evaluate DOM)
+    ```
+
+    **YAML vs TypeScript decision:**
+    - Pure declarative (`fetch`/`navigate`/`evaluate`/`map`/`limit`) → YAML
+    - Complex JS logic, XHR interception, GraphQL, pagination, Wbi signing → TypeScript
+    - Rule of thumb: if your YAML embeds more than 10 lines of JS, switch to TS
+  </Accordion>
+
+  <Accordion title="opencli-oneshot — Quick Command Generation">
+    A focused, 4-step template for generating a single CLI command from a URL and a one-line goal. Best used when you want one specific command, not a full site exploration.
+
+    **The 4 steps:**
+    1. Open the page + capture network requests — filter to `application/json` responses only
+    2. Lock onto one API — identify URL pattern, method, auth headers, and response data path
+    3. Verify the API is reproducible — run a `fetch` in `browser_evaluate` to confirm the data comes back
+    4. Apply the matching template — YAML for public/cookie, TS for header/intercept
+
+    **Auth quick reference:**
+
+    ```
+    fetch(url) works?                    → Tier 1: public   (YAML, browser: false)
+    fetch(url, {credentials:'include'})? → Tier 2: cookie   (YAML)
+    Add Bearer/CSRF header → works?      → Tier 3: header   (TS)
+    Site makes request but you can't?    → Tier 4: intercept (TS, installInterceptor)
+    ```
+
+    After generating, always run: `npm run build` → `opencli list | grep mysite` → `opencli mysite mycommand --limit 3 -v`
+  </Accordion>
+
+  <Accordion title="opencli-usage — Command Reference">
+    A complete lookup table for all 79+ built-in adapters. Covers browser-based commands (login required), desktop/CDP adapters (Electron apps), and public API commands (no browser needed).
+
+    **Organized by capability:**
+    - `search`, `hot/trending`, `feed/timeline`, `user/profile`, `post/create`
+    - AI chat commands: Grok, Doubao, ChatGPT, Gemini, Cursor, Codex, NotebookLM
+    - Finance: Xueqiu, Yahoo Finance, Barchart
+    - Any URL to Markdown: `opencli web read --url <url>`
+
+    Includes the management commands agents need most:
+    - `opencli list [-f json|yaml]` — list all commands (use at agent startup)
+    - `opencli validate [site]` — validate adapter definitions
+    - `opencli doctor` — diagnose browser bridge
+    - `opencli explore <url>` — AI-powered API discovery
+  </Accordion>
+
+  <Accordion title="opencli-repair — Adapter Self-Repair">
+    Teaches agents to diagnose and fix broken adapters when websites change their DOM, API endpoints, or authentication flows.
+
+    **When to use:**
+    - `SELECTOR` — element not found (DOM restructured, class renamed)
+    - `EMPTY_RESULT` — no data returned (API response schema changed)
+    - `API_ERROR` / `NETWORK` — endpoint URL moved or new params required
+    - `AUTH_REQUIRED` — login flow changed or cookies expired
+    - `TIMEOUT` — page loads differently, adapter waits for wrong element
+
+    **Repair workflow:**
+    1. Run with diagnostic mode: `OPENCLI_DIAGNOSTIC=1 opencli <site> <command> 2>diagnostic.json`
+    2. Parse the `RepairContext` JSON — read `error`, `adapter.source`, `page.snapshot`, `page.networkRequests`
+    3. Explore the live site with `opencli operate` to find what changed
+    4. Make targeted, minimal edits to the adapter source
+    5. Verify: `opencli <site> <command>` succeeds
+
+    **Repair rules:** Make minimal changes. Keep the same `columns` and return structure. Prefer switching to a JSON API if you discover one during exploration.
+  </Accordion>
+
+  <Accordion title="smart-search — Intelligent Search Routing">
+    Routes user queries to the best OpenCLI data source based on topic, language, and context. Enforces per-site call budgets to prevent redundant requests.
+
+    **Routing rules:**
+    - User specifies a platform → use that platform directly
+    - User does not specify → pick one AI source: `grok` (English/Twitter context), `doubao` (Chinese/ByteDance), or `gemini` (global/general)
+    - If AI result is insufficient → supplement with 1–2 specialized sources
+
+    **Call budget:**
+    - Each AI source: max 1 call per question
+    - Each non-AI source: max 2 calls per question
+    - `opencli list`, `opencli <site> -h` are free (not counted)
+
+    Every session ends with a search summary listing which sites were queried, with what terms, and how many times.
+
+    **Mandatory pre-flight checks:**
+    ```bash
+    opencli list -f yaml           # Verify candidate sites exist
+    opencli <site> -h              # Check available subcommands
+    opencli <site> <command> -h    # Check args and output columns
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## The `operate` Command — Full Browser Automation
+
+The `operate` command (shorthand: `opencli op`) is the primary tool for AI agents to interact with any website.
+
+### Available Operations
+
+```bash
+# Navigation
+opencli operate open <url>                  # Open URL
+opencli operate back                        # Go back
+opencli operate scroll down                 # Scroll (up/down, --amount N)
+
+# Inspection (free — no tokens consumed)
+opencli operate state                       # Structured DOM with [N] indices
+opencli operate get title                   # Page title
+opencli operate get url                     # Current URL
+opencli operate get text <index>            # Element text
+opencli operate get value <index>           # Input value (verify after type)
+opencli operate get html                    # Full page HTML
+opencli operate get html --selector "h1"    # Scoped HTML
+opencli operate get attributes <index>      # Element attributes
+
+# Interaction
+opencli operate click <index>               # Click element [N]
+opencli operate type <index> "text"         # Type into element [N]
+opencli operate select <index> "option"     # Select dropdown option
+opencli operate keys "Enter"                # Press key (Enter, Tab, Control+a, Escape)
+
+# Waiting
+opencli operate wait time 3                 # Wait N seconds
+opencli operate wait selector ".loaded"     # Wait for element in DOM
+opencli operate wait text "Success"         # Wait for text on page
+
+# Data extraction (read-only, free)
+opencli operate eval "document.title"
+opencli operate eval "(function(){ const items = [...document.querySelectorAll('.item')]; return JSON.stringify(items.map(e => e.textContent)); })()"
+
+# API discovery
+opencli operate network                     # Show captured API requests
+opencli operate network --detail 3          # Full response body of request #3
+opencli operate network --all               # Include static resources
+
+# Screenshot (expensive — vision tokens)
+opencli operate screenshot [path.png]       # Save visual — only for user deliverables
+
+# Sedimentation (save as reusable CLI)
+opencli operate init site/command           # Generate adapter scaffold
+opencli operate verify site/command         # Test adapter end-to-end
+
+# Session
+opencli operate close                       # Close automation window
+```
+
+### Usage Examples
+
+**Extract data from a page:**
+
+```bash
+# Open + inspect in one chained call
+opencli operate open https://news.ycombinator.com && opencli operate state
+
+# Extract top stories
+opencli operate eval "JSON.stringify([...document.querySelectorAll('.titleline a')].slice(0,5).map(a => ({title: a.textContent, url: a.href})))"
+
+opencli operate close
+```
+
+**Fill a form:**
+
+```bash
+opencli operate open https://example.com/search && opencli operate state
+# state shows: [3] input "Search", [7] button "Submit"
+opencli operate type 3 "my query" && opencli operate get value 3
+opencli operate click 7 && opencli operate wait text "Results"
+opencli operate state
+```
+
+**Discover an API and crystallize it:**
+
+```bash
+# 1. Browse the site
+opencli operate open https://example.com && opencli operate state
+
+# 2. Find the API
+opencli operate network
+opencli operate network --detail 0   # Inspect response body
+
+# 3. Generate adapter scaffold (auto-detects domain from active session)
+opencli operate init mysite/hot
+
+# 4. Edit the generated file at ~/.opencli/clis/mysite/hot.ts
+
+# 5. Test it
+opencli operate verify mysite/hot
+
+opencli operate close
+```
+
+<Tip>
+Always chain independent commands with `&&`. Each tool call has overhead — chaining `open + state`, `type + type + click`, and `type + get value` into single calls significantly reduces total execution time.
+</Tip>

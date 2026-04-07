@@ -1,80 +1,156 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Quick Start"
+description: "Get OpenCLI running and pull your first data from the web in under 5 minutes."
 ---
 
-## Get started in three steps
+<Steps>
+  <Step title="Install the Browser Bridge extension">
+    OpenCLI connects to your browser through the **Browser Bridge** — a lightweight Chrome/Chromium extension paired with a micro-daemon that auto-starts on first use.
 
-Get your documentation site running locally and make your first customization.
+    1. Go to the [GitHub Releases page](https://github.com/jackwener/opencli/releases) and download the latest `opencli-extension.zip`.
+    2. Unzip the downloaded file.
+    3. Open `chrome://extensions` in Chrome or Chromium.
+    4. Enable **Developer mode** using the toggle in the top-right corner.
+    5. Click **Load unpacked** and select the unzipped folder.
 
-### Step 1: Set up your local environment
+    <Note>
+      The extension icon will appear in your toolbar. The daemon auto-starts the first time you run any browser command — no manual configuration needed.
+    </Note>
+  </Step>
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Install OpenCLI">
+    Install the `@jackwener/opencli` package globally via npm:
 
-### Step 2: Deploy your changes
+    ```bash
+    npm install -g @jackwener/opencli
+    ```
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    Verify the installation succeeded:
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    ```bash
+    opencli --version
+    ```
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    <Tip>
+      OpenCLI requires Node.js >= 20. Run `node --version` to check. If you need to upgrade, visit [nodejs.org](https://nodejs.org).
+    </Tip>
+  </Step>
 
-### Step 3: Go live
+  <Step title="Verify connectivity with doctor">
+    Run the built-in diagnostics command to confirm the extension and daemon are connected:
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    ```bash
+    opencli doctor
+    ```
 
-## Next steps
+    A healthy setup looks like this:
 
-Now that you have your docs running, explore these key features:
+    ```
+    ✓ opencli v1.6.8
+    ✓ Browser Bridge daemon running (PID 12345, uptime 2m)
+    ✓ Extension connected
+    ✓ Live browser connectivity OK
+    ```
+
+    If you see any failures, make sure:
+    - The Browser Bridge extension is **enabled** in `chrome://extensions`
+    - Chrome or Chromium is **open**
+
+    You can also check daemon state directly:
+
+    ```bash
+    opencli daemon status   # PID, uptime, memory, extension status
+    ```
+  </Step>
+
+  <Step title="Run your first commands">
+    Start with a public API command — no browser login required:
+
+    ```bash
+    opencli hackernews top --limit 5
+    ```
+
+    Then try a browser command (requires Chrome open — log in to bilibili.com first):
+
+    ```bash
+    opencli bilibili hot --limit 5
+    ```
+
+    List every available command across all 79+ adapters:
+
+    ```bash
+    opencli list
+    ```
+
+    ### Output formats
+
+    Every built-in command supports `--format` / `-f`. Choose the format that fits your workflow:
+
+    ```bash
+    opencli bilibili hot -f table   # Default: rich terminal table
+    opencli bilibili hot -f json    # JSON — pipe to jq or LLMs
+    opencli bilibili hot -f yaml    # YAML — human-readable
+    opencli bilibili hot -f md      # Markdown
+    opencli bilibili hot -f csv     # CSV — open in a spreadsheet
+    ```
+
+    Pipe JSON output to `jq` for quick filtering:
+
+    ```bash
+    opencli hackernews top -f json | jq '.[].title'
+    ```
+
+    Use `-v` (verbose) to see the pipeline debug steps:
+
+    ```bash
+    opencli bilibili hot -v
+    ```
+  </Step>
+
+  <Step title="Set up tab completion">
+    OpenCLI supports intelligent tab completion for site names and subcommands. Add the completion hook to your shell's startup file:
+
+    <CodeGroup>
+      ```bash Zsh
+      echo 'eval "$(opencli completion zsh)"' >> ~/.zshrc
+      source ~/.zshrc
+      ```
+
+      ```bash Bash
+      echo 'eval "$(opencli completion bash)"' >> ~/.bashrc
+      source ~/.bashrc
+      ```
+
+      ```bash Fish
+      echo 'opencli completion fish | source' >> ~/.config/fish/config.fish
+      source ~/.config/fish/config.fish
+      ```
+    </CodeGroup>
+
+    After reloading your shell, press <kbd>Tab</kbd> to complete:
+
+    ```bash
+    opencli [Tab]           # Complete site names: bilibili, hackernews, twitter…
+    opencli bilibili [Tab]  # Complete commands: hot, search, me, download…
+    ```
+
+    Completion includes all sites, built-in commands, and command aliases. It updates automatically when you add new adapters.
+  </Step>
+</Steps>
+
+## What's next?
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Installation" icon="download" href="/installation">
+    Install from source, set up the Browser Bridge extension from the repo, or review all prerequisites.
+  </Card>
+  <Card title="Browser Bridge" icon="plug" href="/concepts/browser-bridge">
+    Understand how the daemon and extension work together and how to manage the daemon lifecycle.
+  </Card>
+  <Card title="All adapters" icon="list" href="/adapters/browser-adapters">
+    Browse the full list of 79+ supported sites and their available commands.
+  </Card>
+  <Card title="For AI agents" icon="robot" href="/ai/overview">
+    Load the `opencli-operate` skill to give Claude Code or Cursor direct browser control.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

@@ -1,0 +1,176 @@
+---
+title: "Public API Adapters"
+description: "Run commands against public APIs and open data sources — no browser, no login, no Browser Bridge required."
+---
+
+Public API adapters fetch data from sites and services that expose open APIs, RSS feeds, or public endpoints. They require **no browser**, **no login session**, and **no Browser Bridge extension** — making them ideal for CI/CD pipelines, server-side scripts, and headless environments.
+
+<Note>
+  Public API adapters work immediately after installing OpenCLI. No extension setup or browser configuration is needed.
+</Note>
+
+---
+
+## All Public API Adapters
+
+| Site | Commands | Notes |
+|------|----------|-------|
+| **hackernews** | `top` `new` `best` `ask` `show` `jobs` `search` `user` | Hacker News official API |
+| **bbc** | `news` | BBC RSS feeds |
+| **devto** | `top` `tag` `user` | DEV Community public API |
+| **dictionary** | `search` `synonyms` `examples` | Dictionary lookups |
+| **apple-podcasts** | `search` `episodes` `top` | Apple Podcasts Search API |
+| **xiaoyuzhou** | `podcast` `podcast-episodes` `episode` | 小宇宙 public podcast API |
+| **yahoo-finance** | `quote` | Yahoo Finance quote data |
+| **arxiv** | `search` `paper` | arXiv.org public API |
+| **paperreview** | `submit` `review` `feedback` | Paper review submissions |
+| **barchart** | `quote` `options` `greeks` `flow` | Options and market data |
+| **hf** | `top` | Hugging Face trending models |
+| **sinafinance** | `news` | Sina Finance news |
+| **spotify** | `auth` `status` `play` `pause` `next` `prev` `volume` `search` `queue` `shuffle` `repeat` | 🔑 OAuth API (token required) |
+| **stackoverflow** | `hot` `search` `bounties` `unanswered` | Stack Overflow public API |
+| **wikipedia** | `search` `summary` `random` `trending` | Wikipedia REST API |
+| **lesswrong** | `curated` `frontpage` `new` `top` `top-week` `top-month` `top-year` `read` `comments` `user` `user-posts` `tag` `tags` `sequences` `shortform` | LessWrong GraphQL API |
+| **lobsters** | `hot` `newest` `active` `tag` | Lobsters public JSON API |
+| **steam** | `top-sellers` | Steam Store public API |
+| **bluesky** | `search` `profile` `user` `feeds` `followers` `following` `thread` `trending` `starter-packs` | AT Protocol public API |
+
+<Tip>
+  Spotify requires OAuth setup (`opencli spotify auth`) before other commands will work. All other adapters in this table need no credentials.
+</Tip>
+
+---
+
+## Usage Examples
+
+<Tabs>
+  <Tab title="Hacker News">
+    ```bash
+    # Top stories
+    opencli hackernews top --limit 10
+
+    # New submissions
+    opencli hackernews new --limit 20
+
+    # Best stories of the day
+    opencli hackernews best
+
+    # Ask HN posts
+    opencli hackernews ask
+
+    # Show HN posts
+    opencli hackernews show
+
+    # Job postings
+    opencli hackernews jobs
+
+    # Search Hacker News
+    opencli hackernews search "open source LLM"
+
+    # View a user's profile
+    opencli hackernews user pg
+    ```
+  </Tab>
+  <Tab title="Stack Overflow">
+    ```bash
+    # Hot questions across all tags
+    opencli stackoverflow hot
+
+    # Search questions
+    opencli stackoverflow search "how to reverse a linked list in python"
+
+    # Questions with active bounties
+    opencli stackoverflow bounties
+
+    # Unanswered questions
+    opencli stackoverflow unanswered
+    ```
+  </Tab>
+  <Tab title="Wikipedia">
+    ```bash
+    # Search Wikipedia
+    opencli wikipedia search "transformer neural network"
+
+    # Get a page summary
+    opencli wikipedia summary "Attention Is All You Need"
+
+    # Random article
+    opencli wikipedia random
+
+    # Trending articles today
+    opencli wikipedia trending
+    ```
+  </Tab>
+  <Tab title="arXiv">
+    ```bash
+    # Search papers
+    opencli arxiv search "diffusion models image generation"
+
+    # Get a specific paper by ID
+    opencli arxiv paper 2301.00234
+
+    # Combine with jq for structured output
+    opencli arxiv search "RLHF" -f json | jq '.[].title'
+    ```
+  </Tab>
+  <Tab title="DEV Community">
+    ```bash
+    # Top articles
+    opencli devto top
+
+    # Articles by tag
+    opencli devto tag rust
+
+    # A user's articles
+    opencli devto user ben
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Output Formats
+
+All commands support the `--format` / `-f` flag for structured output:
+
+```bash
+opencli hackernews top -f json     # JSON — pipe to jq or LLMs
+opencli hackernews top -f csv      # CSV — spreadsheet-friendly
+opencli hackernews top -f yaml     # YAML
+opencli hackernews top -f md       # Markdown
+opencli hackernews top -f table    # Table (default)
+```
+
+### CI/CD Example
+
+Because public API adapters require no browser or login, they integrate cleanly into headless pipelines:
+
+```bash
+# In a GitHub Actions workflow or cron script:
+opencli hackernews top --limit 5 -f json > hn-top.json
+opencli arxiv search "LLM alignment" -f json > papers.json
+opencli stackoverflow hot --limit 10 -f md >> daily-digest.md
+```
+
+---
+
+## Spotify (OAuth API)
+
+Spotify uses its own OAuth flow rather than a browser session. Run the auth command once to store a token:
+
+```bash
+# Authenticate (opens browser for OAuth)
+opencli spotify auth
+
+# Then use any command
+opencli spotify status
+opencli spotify play
+opencli spotify search "Daft Punk"
+opencli spotify next
+opencli spotify volume 60
+opencli spotify shuffle on
+```
+
+<Warning>
+  The Spotify adapter requires a valid OAuth token obtained via `opencli spotify auth`. It does not use the Browser Bridge extension.
+</Warning>

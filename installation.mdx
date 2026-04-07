@@ -1,0 +1,224 @@
+---
+title: "Installation"
+description: "Prerequisites, install methods, Browser Bridge setup, shell completion, and update instructions for OpenCLI."
+---
+
+## Prerequisites
+
+Before installing OpenCLI, make sure you have the following:
+
+| Requirement | Version | Notes |
+|---|---|---|
+| **Node.js** | >= 20.0.0 | Check with `node --version` |
+| **Chrome or Chromium** | Any recent version | Must be running and logged in for browser commands |
+
+<Note>
+  Bun >= 1.0 is also supported as a Node.js alternative. Use `bun src/main.ts` when running from source.
+</Note>
+
+<Warning>
+  Browser commands reuse your Chrome or Chromium login session. You must be logged into the target website in Chrome before running commands. If you get empty data or an `Unauthorized` error, check your login status in the browser first.
+</Warning>
+
+---
+
+## Install OpenCLI
+
+<CodeGroup>
+  ```bash npm (recommended)
+  npm install -g @jackwener/opencli
+  ```
+
+  ```bash From source
+  git clone git@github.com:jackwener/opencli.git
+  cd opencli
+  npm install
+  npm run build
+  npm link
+  ```
+</CodeGroup>
+
+### Install from source (detailed)
+
+Use this method if you want to contribute to OpenCLI or test unreleased changes:
+
+```bash
+git clone git@github.com:jackwener/opencli.git
+cd opencli
+npm install        # Install dependencies
+npm run build      # Compile TypeScript → dist/
+npm link           # Link the binary globally
+opencli list       # Verify it works
+```
+
+---
+
+## Install the Browser Bridge extension
+
+The Browser Bridge is a Chrome/Chromium extension that connects OpenCLI to your browser session. The paired micro-daemon auto-starts on first use — no manual configuration required.
+
+### Method 1: Pre-built release (recommended)
+
+<Steps>
+  <Step title="Download the extension">
+    Go to the [GitHub Releases page](https://github.com/jackwener/opencli/releases) and download the latest `opencli-extension.zip`.
+  </Step>
+  <Step title="Unzip the file">
+    Extract the archive to a folder on your machine. Remember this path — you'll need it in the next step.
+  </Step>
+  <Step title="Load into Chrome">
+    1. Open `chrome://extensions` in Chrome or Chromium.
+    2. Enable **Developer mode** using the toggle in the top-right corner.
+    3. Click **Load unpacked** and select the unzipped folder.
+  </Step>
+</Steps>
+
+### Method 2: Load from source (for developers)
+
+If you have cloned the repository, you can load the extension directly from the `extension/` directory:
+
+<Steps>
+  <Step title="Open Chrome extension settings">
+    Navigate to `chrome://extensions` in Chrome or Chromium.
+  </Step>
+  <Step title="Enable Developer mode">
+    Toggle **Developer mode** on using the switch in the top-right corner.
+  </Step>
+  <Step title="Load the extension directory">
+    Click **Load unpacked** and select the `extension/` directory from the cloned repository.
+  </Step>
+</Steps>
+
+<Tip>
+  The daemon auto-starts when you run any browser command. You can check its status at any time:
+
+  ```bash
+  opencli daemon status    # PID, uptime, extension status, memory
+  opencli daemon stop      # Graceful shutdown
+  opencli daemon restart   # Stop + restart
+  ```
+
+  The daemon stays alive for 4 hours by default and exits when no CLI requests are active and no extension is connected. Set `OPENCLI_DAEMON_TIMEOUT=0` to keep it alive indefinitely.
+</Tip>
+
+---
+
+## Shell completion
+
+OpenCLI supports intelligent tab completion that covers all site names, subcommands, built-in commands, and aliases. Completion updates automatically as you add new adapters.
+
+<Tabs>
+  <Tab title="Zsh">
+    Add the following line to your `~/.zshrc`:
+
+    ```bash
+    echo 'eval "$(opencli completion zsh)"' >> ~/.zshrc
+    ```
+
+    Then reload your shell:
+
+    ```bash
+    source ~/.zshrc
+    ```
+
+    Or generate the script manually to inspect or customize it:
+
+    ```bash
+    opencli completion zsh
+    ```
+  </Tab>
+  <Tab title="Bash">
+    Add the following line to your `~/.bashrc`:
+
+    ```bash
+    echo 'eval "$(opencli completion bash)"' >> ~/.bashrc
+    ```
+
+    Then reload your shell:
+
+    ```bash
+    source ~/.bashrc
+    ```
+
+    Or generate the script manually:
+
+    ```bash
+    opencli completion bash
+    ```
+  </Tab>
+  <Tab title="Fish">
+    Add the following line to your `~/.config/fish/config.fish`:
+
+    ```bash
+    echo 'opencli completion fish | source' >> ~/.config/fish/config.fish
+    ```
+
+    Then reload your shell:
+
+    ```bash
+    source ~/.config/fish/config.fish
+    ```
+
+    Or generate the script manually:
+
+    ```bash
+    opencli completion fish
+    ```
+  </Tab>
+</Tabs>
+
+Once set up, press <kbd>Tab</kbd> to complete:
+
+```bash
+opencli [Tab]           # Complete site names: bilibili, hackernews, twitter…
+opencli bilibili [Tab]  # Complete subcommands: hot, search, me, download…
+```
+
+---
+
+## Verify the installation
+
+Run the following commands to confirm everything is working:
+
+```bash
+opencli --version   # Print the installed version
+opencli list        # List all 79+ available commands
+opencli doctor      # Diagnose Browser Bridge connectivity
+```
+
+A passing `opencli doctor` output looks like:
+
+```
+✓ opencli v1.6.8
+✓ Browser Bridge daemon running (PID 12345, uptime 2m)
+✓ Extension connected
+✓ Live browser connectivity OK
+```
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Extension not connected` | Ensure the Browser Bridge extension is installed and **enabled** in `chrome://extensions` |
+| `attach failed: Cannot access a chrome-extension:// URL` | Another extension may be interfering — try disabling others (e.g. 1Password) temporarily |
+| Empty data or `Unauthorized` error | Your Chrome login session expired — navigate to the target site and log in again |
+| Node API errors | Ensure Node.js >= 20 with `node --version` |
+| Daemon issues | Check status: `curl localhost:19825/status` · View logs: `curl localhost:19825/logs` |
+
+---
+
+## Update OpenCLI
+
+To update to the latest version:
+
+```bash
+npm install -g @jackwener/opencli@latest
+```
+
+If you installed from source, pull the latest changes and rebuild:
+
+```bash
+git pull
+npm install
+npm run build
+```

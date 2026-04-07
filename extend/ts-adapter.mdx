@@ -1,0 +1,432 @@
+---
+title: "TypeScript adapter guide"
+description: "Build OpenCLI commands with full TypeScript — browser interaction, multi-step flows, custom transformations, and lifecycle hooks."
+---
+
+TypeScript adapters give you the full power of Node.js and browser automation. Use them when you need DOM manipulation, multi-step browser flows, complex data extraction, or anything that goes beyond a simple API fetch.
+
+## When to use TypeScript vs YAML
+
+| | TypeScript | YAML |
+|--|-----------|------|
+| Simple REST API fetch | ✓ | ✓ |
+| Browser interaction / DOM | ✓ | — |
+| Multi-step authentication | ✓ | — |
+| Complex data transformations | ✓ | Limited |
+| Custom error handling | ✓ | — |
+| Lifecycle hooks | ✓ | — |
+| Zero build step | — | ✓ |
+
+<Tip>
+  Start with YAML if the command stays mostly declarative. Switch to TypeScript when logic grows complex enough that template expressions become hard to read.
+</Tip>
+
+## Basic structure
+
+```typescript
+import { cli, Strategy } from '@jackwener/opencli/registry';
+import { CommandExecutionError, EmptyResultError } from '@jackwener/opencli/errors';
+
+cli({
+  site: 'mysite',
+  name: 'search',
+  description: 'Search MySite',
+  domain: 'www.mysite.com',
+  strategy: Strategy.COOKIE,      // PUBLIC | COOKIE | HEADER
+  args: [
+    { name: 'query', required: true, help: 'Search query' },
+    { name: 'limit', type: 'int', default: 10, help: 'Max results' },
+  ],
+  columns: ['title', 'url', 'date'],
+
+  func: async (page, kwargs) => {
+    const { query, limit = 10 } = kwargs;
+
+    await page.goto('https://www.mysite.com');
+
+    const data = await page.evaluate(`
+      (async () => {
+        const res = await fetch('/api/search?q=${encodeURIComponent(String(query))}', {
+          credentials: 'include'
+        });
+        return (await res.json()).results;
+      })()
+    `);
+
+    if (!Array.isArray(data)) throw new CommandExecutionError('MySite returned an unexpected response');
+    if (!data.length) throw new EmptyResultError('mysite search', 'Try a different keyword');
+
+    return data.slice(0, Number(limit)).map((item: any) => ({
+      title: item.title,
+      url: item.url,
+      date: item.created_at,
+    }));
+  },
+});
+```
+
+## The `cli()` function
+
+<ParamField path="site" type="string" required>
+  Site identifier (e.g. `hackernews`). Groups related commands under one namespace.
+</ParamField>
+
+<ParamField path="name" type="string" required>
+  Command name (e.g. `search` → `opencli mysite search`).
+</ParamField>
+
+<ParamField path="description" type="string">
+  Help text shown in `opencli --help`.
+</ParamField>
+
+<ParamField path="domain" type="string">
+  Target domain. Required for `COOKIE` and `HEADER` strategies so the browser navigates to the correct origin before executing.
+</ParamField>
+
+<ParamField path="strategy" type="Strategy">
+  Authentication strategy. Defaults to `Strategy.PUBLIC` when `browser` is `false`, or `Strategy.COOKIE` when `browser` is `true`.
+</ParamField>
+
+<ParamField path="browser" type="boolean">
+  Whether the command needs a browser session. Defaults to `true` for cookie/header strategies, `false` for public.
+</ParamField>
+
+<ParamField path="args" type="Arg[]">
+  Argument definitions. Each arg may have `name`, `type`, `default`, `required`, `positional`, `help`, and `choices`.
+</ParamField>
+
+<ParamField path="columns" type="string[]">
+  Column names for table output.
+</ParamField>
+
+<ParamField path="func" type="(page: IPage, kwargs: CommandArgs, debug?: boolean) => Promise<unknown>" required>
+  The command implementation. Return an array of row objects.
+</ParamField>
+
+<ParamField path="timeoutSeconds" type="number">
+  Override the default command timeout.
+</ParamField>
+
+<ParamField path="defaultFormat" type="string">
+  Override the default output format. One of `table`, `plain`, `json`, `yaml`, `md`, `csv`.
+</ParamField>
+
+<ParamField path="deprecated" type="boolean | string">
+  Mark the command as deprecated. Pass a string to include a migration message.
+</ParamField>
+
+<ParamField path="replacedBy" type="string">
+  Preferred replacement command shown in deprecation warnings.
+</ParamField>
+
+<ParamField path="navigateBefore" type="boolean | string">
+  Control pre-navigation for cookie/header strategies. `true` (default) navigates to `https://{domain}`. `false` skips navigation. Pass a URL string to navigate to a specific page instead.
+</ParamField>
+
+## Strategy types
+
+<Tabs>
+  <Tab title="Strategy.PUBLIC">
+    No authentication required. The command fetches data from a public API.
+
+    ```typescript
+    cli({
+      site: 'hackernews',
+      name: 'top',
+      strategy: Strategy.PUBLIC,
+      browser: false,
+      func: async (_page, kwargs) => {
+        const res = await fetch('https://hacker-news.firebaseio.com/v0/topstories.json');
+        const ids: number[] = await res.json();
+        // ...
+      },
+    });
+    ```
+  </Tab>
+  <Tab title="Strategy.COOKIE">
+    The command relies on browser session cookies. OpenCLI navigates to the domain before execution so that `fetch(..., { credentials: 'include' })` carries the authenticated session.
+
+    ```typescript
+    cli({
+      site: 'mysite',
+      name: 'feed',
+      domain: 'www.mysite.com',
+      strategy: Strategy.COOKIE,
+      browser: true,
+      func: async (page, kwargs) => {
+        await page.goto('https://www.mysite.com/feed');
+        const data = await page.evaluate(`
+          fetch('/api/feed', { credentials: 'include' }).then(r => r.json())
+        `);
+        return data.items;
+      },
+    });
+    ```
+  </Tab>
+  <Tab title="Strategy.HEADER">
+    The command requires custom headers or tokens.
+
+    ```typescript
+    cli({
+      site: 'myapi',
+      name: 'list',
+      domain: 'api.mysite.com',
+      strategy: Strategy.HEADER,
+      browser: false,
+      func: async (_page, kwargs) => {
+        const token = process.env.MYAPI_TOKEN;
+        const res = await fetch('https://api.mysite.com/list', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        return (await res.json()).items;
+      },
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## The `IPage` interface
+
+The `page` parameter exposes browser interaction methods. All TypeScript adapters receive an `IPage` instance — never access the raw browser object directly.
+
+### Navigation
+
+| Method | Description |
+|--------|-------------|
+| `page.goto(url, options?)` | Navigate to a URL. `options.waitUntil` is `'load'` or `'none'`; `options.settleMs` adds extra wait time |
+| `page.wait(options)` | Wait for a selector, text, or a number of seconds |
+
+### Evaluation
+
+| Method | Description |
+|--------|-------------|
+| `page.evaluate(js)` | Execute JavaScript in the page context and return the result |
+| `page.snapshot(opts?)` | Return an accessibility snapshot of the page |
+| `page.getFormState()` | Return the current form field state |
+
+### Interaction
+
+| Method | Description |
+|--------|-------------|
+| `page.click(ref)` | Click an element by selector or accessibility reference |
+| `page.typeText(ref, text)` | Type text into an element |
+| `page.pressKey(key)` | Press a keyboard key (e.g. `'Enter'`, `'Meta+N'`) |
+| `page.scrollTo(ref)` | Scroll an element into view |
+| `page.scroll(direction?, amount?)` | Scroll the page |
+| `page.autoScroll(options?)` | Repeatedly scroll to load lazy content |
+| `page.insertText?(text)` | Insert text via CDP `Input.insertText` into the focused element |
+| `page.nativeClick?(x, y)` | Click at native coordinates via CDP |
+| `page.nativeType?(text)` | Type via CDP `Input.insertText` |
+| `page.nativeKeyPress?(key, modifiers?)` | Press a key via CDP |
+
+### Cookies and network
+
+| Method | Description |
+|--------|-------------|
+| `page.getCookies(opts?)` | Retrieve cookies for a domain or URL |
+| `page.networkRequests(includeStatic?)` | Return captured network requests |
+| `page.installInterceptor(pattern)` | Install a network request interceptor |
+| `page.getInterceptedRequests()` | Return intercepted requests |
+| `page.consoleMessages(level?)` | Return browser console messages |
+| `page.startNetworkCapture?(pattern?)` | Begin capturing matching requests |
+| `page.readNetworkCapture?()` | Read captured requests |
+| `page.waitForCapture(timeout?)` | Wait for an intercepted request to arrive |
+
+### Tabs and window
+
+| Method | Description |
+|--------|-------------|
+| `page.tabs()` | Return all open tabs |
+| `page.selectTab(index)` | Switch to the tab at position `index` |
+| `page.newTab?()` | Open a new tab |
+| `page.closeTab?(index?)` | Close a tab |
+| `page.closeWindow?()` | Close the browser window |
+| `page.getCurrentUrl?()` | Return the current page URL |
+| `page.getActiveTabId?()` | Return the active tab ID |
+
+### Media and CDP
+
+| Method | Description |
+|--------|-------------|
+| `page.screenshot(options?)` | Capture a screenshot. Returns a base64 string |
+| `page.setFileInput?(files, selector?)` | Set files on a file input via CDP |
+| `page.cdp?(method, params?)` | Send a raw CDP command |
+
+## The `kwargs` object
+
+`kwargs` contains parsed CLI arguments as key-value pairs. Always destructure with defaults to avoid `undefined` at runtime.
+
+```typescript
+const { query, limit = 10, format = 'json' } = kwargs;
+```
+
+<Tip>
+  For search, read, and detail commands, keep the main subject positional (`opencli mysite search "rust"`, `opencli mysite article 123`). Use named flags only for optional modifiers like `--limit` or `--sort`.
+</Tip>
+
+## Error handling
+
+Throw typed subclasses of `CliError` for expected adapter failures. The top-level CLI handler renders them with consistent formatting and actionable hints.
+
+```typescript
+import {
+  AuthRequiredError,
+  EmptyResultError,
+  CommandExecutionError,
+  TimeoutError,
+  ArgumentError,
+} from '@jackwener/opencli/errors';
+```
+
+| Class | Exit code | When to use |
+|-------|-----------|-------------|
+| `AuthRequiredError(domain)` | 77 | User is not logged in |
+| `EmptyResultError(command, hint?)` | 66 | Valid response but no data returned |
+| `CommandExecutionError(message, hint?)` | 1 | Unexpected API or browser failure |
+| `TimeoutError(label, seconds, hint?)` | 75 | Site or network timed out |
+| `ArgumentError(message, hint?)` | 2 | Invalid user input |
+
+```typescript
+if (!cookies.some(c => c.name === 'session')) {
+  throw new AuthRequiredError('www.mysite.com');
+}
+
+if (!data.length) {
+  throw new EmptyResultError('mysite search', 'Try a different keyword');
+}
+
+if (!Array.isArray(data)) {
+  throw new CommandExecutionError(
+    'MySite returned an unexpected response',
+    'The API may have changed — please report this issue',
+  );
+}
+```
+
+<Warning>
+  Avoid throwing a raw `Error` for normal adapter control flow. Typed errors keep top-level CLI output consistent and preserve actionable hints for users.
+</Warning>
+
+## Lifecycle hooks
+
+Hooks let plugins tap into OpenCLI's execution lifecycle without modifying core code.
+
+```typescript
+import { onStartup, onBeforeExecute, onAfterExecute } from '@jackwener/opencli/registry';
+import type { HookContext } from '@jackwener/opencli/registry';
+```
+
+### `onStartup`
+
+Fires once after all commands and plugins are discovered.
+
+```typescript
+onStartup(async (ctx: HookContext) => {
+  // ctx.command === '__startup__'
+  console.error('[my-plugin] loaded');
+});
+```
+
+### `onBeforeExecute`
+
+Fires before every command execution.
+
+```typescript
+onBeforeExecute(async (ctx: HookContext) => {
+  // ctx.command — full command name in "site/name" format
+  // ctx.args    — validated argument values
+  // ctx.startedAt — epoch ms
+  console.error(`[my-plugin] running ${ctx.command}`);
+});
+```
+
+### `onAfterExecute`
+
+Fires after every command execution. Receives the result (or `error`) on the context.
+
+```typescript
+onAfterExecute(async (ctx: HookContext, result?: unknown) => {
+  // ctx.finishedAt — epoch ms when execution finished
+  // ctx.error      — Error thrown by the command, if any
+  const duration = (ctx.finishedAt ?? 0) - (ctx.startedAt ?? 0);
+  console.error(`[my-plugin] ${ctx.command} finished in ${duration}ms`);
+});
+```
+
+<Note>
+  A failing hook never blocks command execution. Each handler is wrapped in try/catch by the framework.
+</Note>
+
+## AI-assisted development workflow
+
+Use the built-in AI workflow tools to accelerate adapter creation:
+
+```bash
+# Discover APIs and page structure
+opencli explore https://example.com --site mysite
+
+# Auto-generate adapter from explore artifacts
+opencli synthesize mysite
+
+# One-shot: explore → synthesize → register
+opencli generate https://example.com --goal "trending"
+```
+
+See [AI Workflow](/ai/workflow) for the complete guide.
+
+## Complete working example
+
+The following adapter fetches GitHub Trending repositories without authentication.
+
+<CodeGroup>
+
+```typescript github-trending.ts
+import { cli, Strategy } from '@jackwener/opencli/registry';
+import { EmptyResultError, CommandExecutionError } from '@jackwener/opencli/errors';
+
+cli({
+  site: 'github',
+  name: 'trending',
+  description: 'GitHub Trending repositories',
+  strategy: Strategy.PUBLIC,
+  browser: false,
+  args: [
+    { name: 'lang', positional: true, required: false, help: 'Filter by language' },
+    { name: 'limit', type: 'int', default: 10, help: 'Number of results' },
+  ],
+  columns: ['rank', 'repo', 'stars', 'description'],
+
+  func: async (_page, kwargs) => {
+    const { lang, limit = 10 } = kwargs;
+    const url = lang
+      ? `https://api.gtrend.yapie.me/repositories?language=${encodeURIComponent(String(lang))}`
+      : 'https://api.gtrend.yapie.me/repositories';
+
+    const res = await fetch(url);
+    if (!res.ok) throw new CommandExecutionError(`GitHub Trending returned ${res.status}`);
+
+    const repos: any[] = await res.json();
+    if (!repos.length) throw new EmptyResultError('github trending', 'No trending repos found for this filter');
+
+    return repos.slice(0, Number(limit)).map((repo, i) => ({
+      rank: i + 1,
+      repo: `${repo.author}/${repo.name}`,
+      stars: repo.stars,
+      description: repo.description,
+    }));
+  },
+});
+```
+
+```json package.json
+{
+  "name": "opencli-plugin-github-trending",
+  "version": "0.1.0",
+  "type": "module",
+  "peerDependencies": {
+    "@jackwener/opencli": ">=1.0.0"
+  }
+}
+```
+
+</CodeGroup>

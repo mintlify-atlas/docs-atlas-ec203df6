@@ -1,0 +1,151 @@
+---
+title: "Adapters"
+description: "How OpenCLI adapters work — YAML pipelines and TypeScript adapters for turning websites, desktop apps, and APIs into CLI commands."
+---
+
+Adapters are the units of functionality in OpenCLI. Each adapter defines one or more CLI commands for a specific site, app, or API. OpenCLI ships with 79+ built-in adapters and supports two authoring formats: **declarative YAML pipelines** and **programmatic TypeScript adapters**.
+
+## Dual-Engine Architecture
+
+OpenCLI's adapter layer sits between the CLI entry point and the connection layer:
+
+```
+┌─────────────────────────────────────────────────────┐
+│                     opencli CLI                      │
+│              (Commander.js entry point)               │
+├─────────────────────────────────────────────────────┤
+│                   Engine Layer                        │
+│  ┌──────────────┐  ┌──────────────┐  ┌────────────┐ │
+│  │   Registry   │  │   Dynamic    │  │   Output   │ │
+│  │  (commands)  │  │   Loader     │  │ Formatter  │ │
+│  └──────────────┘  └──────────────┘  └────────────┘ │
+├─────────────────────────────────────────────────────┤
+│                 Adapter Layer                         │
+│  ┌─────────────────┐  ┌──────────────────────────┐  │
+│  │  YAML Pipeline  │  │  TypeScript Adapters     │  │
+│  │  (declarative)  │  │  (browser/desktop/AI)    │  │
+│  └─────────────────┘  └──────────────────────────┘  │
+├─────────────────────────────────────────────────────┤
+│              Connection Layer                         │
+│  ┌─────────────────┐  ┌──────────────────────────┐  │
+│  │ Browser Bridge  │  │  CDP (Chrome DevTools)   │  │
+│  │ (Extension+WS)  │  │  (Electron apps)         │  │
+│  └─────────────────┘  └──────────────────────────┘  │
+└─────────────────────────────────────────────────────┘
+```
+
+### YAML Adapters
+
+YAML adapters define commands as declarative pipelines. Each pipeline is a sequence of steps: `fetch`, `map`, `limit`, `filter`, and `download`. YAML adapters are ideal for read-oriented commands that call HTTP APIs or scrape pages without complex logic.
+
+```yaml
+# Example: fetch HackerNews top stories
+- name: top
+  description: "Top stories on HackerNews"
+  strategy: public
+  steps:
+    - fetch: "https://hacker-news.firebaseio.com/v0/topstories.json"
+    - fetch: "https://hacker-news.firebaseio.com/v0/item/{{item}}.json"
+    - map:
+        title: "{{title}}"
+        url: "{{url}}"
+        score: "{{score}}"
+    - limit: 10
+```
+
+### TypeScript Adapters
+
+TypeScript adapters use the `cli()` registration function and have full access to the `IPage` browser interface. They support arbitrary logic, browser automation, write operations, and complex multi-step workflows.
+
+```typescript
+import { cli } from '../../registry.js';
+
+cli({
+  site: 'mysite',
+  name: 'search',
+  description: 'Search mysite',
+  domain: 'mysite.com',
+  strategy: 'cookie',
+  args: [{ name: 'query', description: 'Search query' }],
+  columns: ['title', 'url', 'score'],
+  async run({ args, page }) {
+    await page.goto(`https://mysite.com/search?q=${args.query}`);
+    return page.evaluate(`/* extract results */`);
+  },
+});
+```
+
+## Authentication Strategies
+
+Every adapter declares an authentication strategy that tells OpenCLI how to authenticate requests:
+
+| Strategy | How It Works | When to Use |
+|----------|-------------|-------------|
+| `public` | Direct HTTP fetch, no authentication | Public APIs (HackerNews, BBC) |
+| `cookie` | Reuse Chrome cookies via Browser Bridge | Logged-in sites (Bilibili, Zhihu) |
+| `header` | Custom authentication headers | API-key based services |
+| `intercept` | Network request interception | GraphQL/XHR capture (Twitter) |
+| `ui` | DOM interaction via accessibility snapshot | Desktop apps, write operations |
+
+Commands using `public` strategy do not require the Browser Bridge extension and work offline.
+
+## Adapter Discovery
+
+OpenCLI uses a **Dynamic Loader** to discover adapters at startup. You do not need to register adapters manually — dropping a file into the right folder is sufficient.
+
+The loader scans the `clis/` directory and loads:
+- `*.yaml` files — parsed as YAML pipeline definitions
+- `*.ts` / `*.js` files — imported as TypeScript adapter modules
+
+Each loaded adapter registers its commands into the central **Registry**, which maps `(site, command)` pairs to their handlers, metadata, and output column definitions.
+
+### Adapter Directory Layout
+
+```
+src/clis/
+├── twitter/
+│   └── index.ts
+├── reddit/
+│   └── index.ts
+├── bilibili/
+│   └── index.ts
+├── hackernews/
+│   └── index.yaml
+└── ...
+```
+
+## Adapter Types
+
+<CardGroup cols={2}>
+  <Card title="Browser Adapters" icon="globe">
+    Use the Browser Bridge to execute JavaScript in Chrome's page context with access to cookies and logged-in sessions. Used for sites like Bilibili, Twitter, Zhihu, and Xiaohongshu.
+  </Card>
+  <Card title="Desktop Adapters" icon="desktop">
+    Use Chrome DevTools Protocol (CDP) to control Electron applications directly. Used for Cursor, Antigravity, ChatGPT, Notion, Discord, and other Electron apps.
+  </Card>
+  <Card title="Public API Adapters" icon="server">
+    Make direct HTTP requests with no browser dependency. Used for public APIs like HackerNews, BBC, and services that do not require authentication.
+  </Card>
+  <Card title="YAML Pipeline Adapters" icon="file">
+    Declarative adapters defined in YAML. The pipeline engine handles fetch, map, filter, limit, and download steps without writing TypeScript.
+  </Card>
+</CardGroup>
+
+## Listing Available Adapters
+
+To see all commands registered across all loaded adapters:
+
+```bash
+opencli list
+```
+
+This outputs a full table of every available command with its site, description, and authentication strategy. AI agents should reference this output to discover what capabilities are available.
+
+<Tip>
+Add `opencli list` to your `AGENT.md` or `.cursorrules` so that AI agents automatically discover all available tools when starting a session.
+</Tip>
+
+## Writing Your Own Adapters
+
+- [YAML Adapter Guide](/extend/yaml-adapter) — build declarative pipeline adapters
+- [TypeScript Adapter Guide](/extend/ts-adapter) — build programmatic adapters with full browser access

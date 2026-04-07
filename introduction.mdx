@@ -1,0 +1,72 @@
+---
+title: "Introduction"
+description: "Make any website, Electron app, or local CLI tool your command-line interface — powered by browser session reuse and AI-native discovery."
+---
+
+OpenCLI turns **any website**, **Electron app**, or **local CLI tool** into a scriptable command-line interface. Instead of scraping or building custom API clients, OpenCLI reuses your existing Chrome or Chromium login session — your credentials never leave the browser.
+
+With 79+ pre-built adapters covering platforms like Bilibili, Twitter/X, Reddit, HackerNews, Zhihu, Xiaohongshu, and more, you can start pulling structured data in seconds. Every command outputs `table`, `json`, `yaml`, `md`, or `csv` — making it trivially pipeable into scripts, LLMs, and CI workflows.
+
+## Key highlights
+
+<CardGroup cols={2}>
+  <Card title="Website → CLI" icon="globe">
+    79+ pre-built adapters for global and Chinese platforms. Or crystallize your own with `opencli record` and `opencli generate`.
+  </Card>
+  <Card title="Account-safe" icon="shield-check">
+    Reuses your Chrome/Chromium logged-in state. Your credentials never leave the browser — no tokens, no API keys.
+  </Card>
+  <Card title="CLI Hub" icon="grid-2">
+    Register any local CLI (`opencli register mycli`) so AI agents can discover and call it alongside built-in commands. Missing tools auto-install via your package manager.
+  </Card>
+  <Card title="Electron app control" icon="desktop">
+    CLI-ify Electron apps like Cursor, ChatGPT, Antigravity Ultra, Notion, and Discord. AI agents can now control other AI apps natively.
+  </Card>
+  <Card title="AI agent ready" icon="robot">
+    `explore` discovers APIs, `synthesize` generates adapters, `cascade` finds auth strategies, `operate` gives agents direct browser control.
+  </Card>
+  <Card title="Anti-detection built-in" icon="eye-slash">
+    Patches `navigator.webdriver`, stubs `window.chrome`, fakes plugin lists, and strips CDP frames from error stacks. Extensive fingerprinting evasion at every layer.
+  </Card>
+  <Card title="Zero LLM cost at runtime" icon="circle-dollar-to-slot">
+    No tokens consumed when running commands. Run 10,000 times and pay nothing. LLMs are only used during adapter generation.
+  </Card>
+  <Card title="Self-healing setup" icon="wrench">
+    `opencli doctor` diagnoses and auto-starts the daemon, extension, and live browser connectivity — no manual configuration.
+  </Card>
+</CardGroup>
+
+## When to use OpenCLI
+
+**Use OpenCLI when you want to:**
+
+- Pull structured data from websites that don't have a public API (or whose API requires login)
+- Script interactions with Electron desktop apps from the terminal
+- Give AI agents (Claude Code, Cursor) browser control without writing custom automation code
+- Unify discovery of all your CLI tools — built-in, external, and community plugins — under one hub
+- Export web content to JSON, CSV, or Markdown for downstream processing
+
+**OpenCLI is not the right tool if you:**
+
+- Need a general-purpose browser automation framework (consider Playwright or Puppeteer)
+- Want to interact with a site that has a well-documented, unauthenticated REST API (just call it directly)
+- Are building production infrastructure that requires guaranteed SLAs (OpenCLI adapters depend on site structure staying stable)
+
+## How it works
+
+OpenCLI connects to your browser through a lightweight **Browser Bridge**: a Chrome/Chromium extension paired with a micro-daemon that auto-starts on first use.
+
+```
+┌─────────────┐     WebSocket      ┌──────────────┐     Chrome API     ┌─────────┐
+│  opencli    │ ◄──────────────►  │  micro-daemon │ ◄──────────────►  │ Chrome  │
+│  (Node.js)  │    localhost:19825  │  (auto-start) │    Extension       │ Browser │
+└─────────────┘                    └──────────────┘                    └─────────┘
+```
+
+The daemon manages the WebSocket connection between CLI commands and the Chrome extension. The extension executes JavaScript in the context of web pages with access to the logged-in session — no credentials are ever transmitted outside the browser.
+
+## Ready to get started?
+
+<Card title="Quick Start" icon="rocket" href="/quickstart">
+  Install the Browser Bridge extension, install OpenCLI, and run your first command in under 5 minutes.
+</Card>

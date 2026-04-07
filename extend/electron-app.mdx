@@ -1,0 +1,276 @@
+---
+title: "Adding an Electron app"
+description: "Turn any Electron desktop application into an OpenCLI adapter using the Chrome DevTools Protocol."
+---
+
+This guide is the fast entry point for turning a new Electron desktop application into an OpenCLI adapter.
+
+## When to use this guide
+
+Use this workflow when the target app:
+
+- Is built with **Electron**, or at least exposes a working **Chrome DevTools Protocol (CDP)** endpoint
+- Can be launched with `--remote-debugging-port=<port>`
+- Should be automated through its real UI rather than a public HTTP API
+
+<Note>
+  If the app is not Electron and does not expose CDP, use native desktop automation instead (AppleScript + clipboard for macOS). See the section on [non-Electron apps](#non-electron-apps) below.
+</Note>
+
+## Confirm the app is Electron
+
+```bash
+ls /Applications/AppName.app/Contents/Frameworks/Electron\ Framework.framework
+```
+
+If the directory exists, the app is Electron and CDP will work. If not, check for `libEGL.dylib` (embedded Chromium/CEF — CDP may not be available).
+
+## Launch the app with CDP enabled
+
+```bash
+/Applications/AppName.app/Contents/MacOS/AppName --remote-debugging-port=9222
+```
+
+Then point OpenCLI at the CDP endpoint:
+
+```bash
+export OPENCLI_CDP_ENDPOINT="http://127.0.0.1:9222"
+```
+
+<Warning>
+  Only one app can use a given port at a time. Use unique ports to avoid conflicts:
+
+  | App | Port |
+  |-----|------|
+  | Codex | 9222 |
+  | ChatGPT | 9224 |
+  | Cursor | 9226 |
+  | ChatWise | 9228 |
+  | Notion | 9230 |
+  | Discord | 9232 |
+</Warning>
+
+## The 5-command baseline
+
+For every new Electron adapter, implement these five commands first in `clis/<app>/`:
+
+| Command | Purpose |
+|---------|---------|
+| `status.ts` | Verify the app is reachable through CDP |
+| `dump.ts` | Inspect DOM and snapshot structure before guessing selectors |
+| `read.ts` | Extract the visible context you actually need |
+| `send.ts` | Inject text and submit through the real editor |
+| `new.ts` | Create a new session, tab, thread, or document |
+
+This baseline gives you a connection check, a reverse-engineering tool, one read path, one write path, and one session reset path — enough to validate the integration before expanding.
+
+## Implementation workflow
+
+<Steps>
+  <Step title="Build `status`">
+    Prove CDP connectivity before touching app-specific logic.
+
+    ```typescript
+    import { cli, Strategy } from '@jackwener/opencli/registry';
+    import type { IPage } from '@jackwener/opencli/registry';
+
+    cli({
+      site: 'myapp',
+      name: 'status',
+      domain: 'localhost',
+      strategy: Strategy.UI,
+      browser: true,
+      args: [],
+      columns: ['Status', 'Url', 'Title'],
+      func: async (page: IPage) => {
+        const url = await page.evaluate('window.location.href');
+        const title = await page.evaluate('document.title');
+        return [{ Status: 'Connected', Url: url, Title: title }];
+      },
+    });
+    ```
+
+    Check the current URL, document title, and app shell presence. If `status` is unstable, fix CDP connectivity before moving on.
+  </Step>
+
+  <Step title="Build `dump`">
+    Do not guess selectors from the rendered UI. Dump the DOM first, then extract precise selectors from the output.
+
+    ```typescript
+    import fs from 'node:fs';
+
+    func: async (page) => {
+      const dom = await page.evaluate('document.body.innerHTML');
+      fs.writeFileSync('/tmp/app-dom.html', dom);
+
+      const snap = await page.snapshot({ interactive: false });
+      fs.writeFileSync('/tmp/app-snapshot.json', JSON.stringify(snap, null, 2));
+
+      return [{ Status: 'Dumped', Path: '/tmp/app-dom.html' }];
+    }
+    ```
+
+    Use the dump to identify real containers, buttons, composers, and conversation regions. Look for stable attributes: `data-testid`, `role`, `aria-*`, and framework-specific markers.
+  </Step>
+
+  <Step title="Build `read`">
+    Target only the app region that matters — do not dump the entire page text.
+
+    Good targets:
+    - Message list
+    - Editor history
+    - Visible thread content
+    - Selected document panel
+
+    Use semantic selectors discovered from `dump`: `[role="log"]`, `[data-testid="conversation"]`, `[data-content-search-turn-key]`. Format output as Markdown — readable by both humans and language models.
+  </Step>
+
+  <Step title="Build `send`">
+    Most Electron apps use React-style controlled editors. Direct `.value = ...` assignments are ignored by React state.
+
+    ```typescript
+    func: async (page, kwargs) => {
+      const { message } = kwargs;
+
+      // Focus the editable region
+      await page.click('[contenteditable="true"]');
+
+      // Use execCommand to pierce React state
+      await page.evaluate(`
+        const composer = document.querySelector('[contenteditable="true"]');
+        composer.focus();
+        document.execCommand('insertText', false, ${JSON.stringify(message)});
+      `);
+
+      // Submit
+      await page.pressKey('Enter');
+      await page.wait(0.5);
+
+      return [{ Status: 'Sent' }];
+    }
+    ```
+
+    Prefer editor-aware input patterns: focus the editable region, use `document.execCommand('insertText', false, text)` when applicable, and use real key presses for submission.
+  </Step>
+
+  <Step title="Build `new`">
+    Many desktop apps rely on keyboard shortcuts for "new chat", "new tab", or "new note".
+
+    ```typescript
+    func: async (page) => {
+      const isMac = process.platform === 'darwin';
+      await page.pressKey(isMac ? 'Meta+N' : 'Control+N');
+      await page.wait(1); // Wait for re-render
+      return [{ Status: 'New session created' }];
+    }
+    ```
+  </Step>
+</Steps>
+
+## File layout
+
+For a TypeScript desktop adapter:
+
+```text
+clis/<app>/status.ts
+clis/<app>/dump.ts
+clis/<app>/read.ts
+clis/<app>/send.ts
+clis/<app>/new.ts
+clis/<app>/utils.ts
+```
+
+Once the baseline is stable, add higher-level commands:
+
+```text
+clis/<app>/ask.ts
+clis/<app>/history.ts
+clis/<app>/model.ts
+clis/<app>/screenshot.ts
+clis/<app>/export.ts
+```
+
+## What to document when you add a new app
+
+When the adapter is ready, add a documentation page under `docs/adapters/desktop/` that includes:
+
+- Command list and usage examples
+- Launch instructions with `--remote-debugging-port`
+- Required environment variables
+- Platform-specific caveats
+
+Existing examples to study:
+- `docs/adapters/desktop/codex.md`
+- `docs/adapters/desktop/chatwise.md`
+- `docs/adapters/desktop/notion.md`
+- `docs/adapters/desktop/discord.md`
+
+## Non-Electron apps
+
+For native macOS apps (WeChat, Feishu/Lark) that embed Chromium but do not expose CDP, use AppleScript instead.
+
+```typescript
+import { execSync } from 'node:child_process';
+import { cli, Strategy } from '@jackwener/opencli/registry';
+
+cli({
+  site: 'myapp',
+  name: 'status',
+  strategy: Strategy.PUBLIC,
+  browser: false,
+  columns: ['Status'],
+  func: async () => {
+    const running = execSync(
+      "osascript -e 'application \"MyApp\" is running'",
+      { encoding: 'utf-8' }
+    ).trim();
+    return [{ Status: running === 'true' ? 'Running' : 'Stopped' }];
+  },
+});
+```
+
+Core techniques for non-Electron apps:
+
+| Command | Technique |
+|---------|-----------|
+| `status` | `osascript -e 'application "AppName" is running'` |
+| `send` | `pbcopy` → activate window → `Cmd+V` → `Enter` |
+| `read` | `Cmd+A` → `Cmd+C` → `pbpaste` |
+| `search` | Activate → `Cmd+F` or `Cmd+K` → `keystroke "query"` |
+
+<Warning>
+  AppleScript requires the Terminal app (or whichever app runs OpenCLI) to be granted Accessibility permission in **System Settings → Privacy & Security → Accessibility**.
+</Warning>
+
+## Common failure modes
+
+<AccordionGroup>
+  <Accordion title="CDP endpoint exists but commands are flaky">
+    Usually caused by one of the following:
+
+    - The wrong window or tab is selected — use `page.tabs()` and `page.selectTab(index)` to target the right one
+    - The app has not finished rendering — add `await page.wait(0.5)` to `1.0` after DOM mutations
+    - Selectors were guessed instead of discovered from `dump` — always dump first
+    - The editor is React-controlled and ignores direct value assignment — use `document.execCommand('insertText')` instead
+  </Accordion>
+  <Accordion title="The app is Chromium-based but not controllable">
+    Some desktop apps embed Chromium but do not expose a usable CDP surface. Switch to the non-Electron desktop automation approach instead of forcing the Electron pattern.
+  </Accordion>
+  <Accordion title="You already have a browser workflow and wonder whether to reuse it">
+    If the app exposes a normal web URL and a browser adapter is sufficient, use that — it is simpler. Use an Electron adapter only when the desktop app is the real integration surface and the web version lacks the functionality you need.
+  </Accordion>
+  <Accordion title="Port conflict (EADDRINUSE)">
+    Only one app can use a given port at a time. Assign each app a unique debugging port and document it. See the port assignment table at the top of this page.
+  </Accordion>
+  <Accordion title="Returning too early disconnects prematurely">
+    Always add `await page.wait(0.5)` to `1.0` after DOM mutations before returning. Returning immediately after an action can cause the CDP connection to drop before the operation completes.
+  </Accordion>
+</AccordionGroup>
+
+## Recommended reading order
+
+If you are starting from scratch:
+
+1. This page
+2. [TypeScript Adapter Guide](/extend/ts-adapter)
+3. One concrete desktop adapter doc under `docs/adapters/desktop/`

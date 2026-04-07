@@ -1,0 +1,286 @@
+---
+title: "Plugins"
+description: "Extend OpenCLI with community-contributed adapters installed from GitHub, GitLab, or local paths."
+---
+
+OpenCLI supports community-contributed plugins. Install third-party adapters from GitHub and they are automatically discovered alongside built-in commands.
+
+## Quick start
+
+```bash
+# Install a plugin
+opencli plugin install github:ByteYue/opencli-plugin-github-trending
+
+# List installed plugins
+opencli plugin list
+
+# Update one plugin
+opencli plugin update github-trending
+
+# Update all installed plugins
+opencli plugin update --all
+
+# Use the plugin — it is a regular command
+opencli github-trending repos --limit 10
+
+# Remove a plugin
+opencli plugin uninstall github-trending
+```
+
+## How plugins work
+
+Plugins live in `~/.opencli/plugins/<name>/`. Each subdirectory is scanned at startup for `.yaml`, `.ts`, or `.js` command files — the same formats used by built-in adapters.
+
+<Note>
+  Plugins are discovered at startup. After installing a plugin, restart OpenCLI or open a new terminal session for it to appear.
+</Note>
+
+## Supported source formats
+
+<CodeGroup>
+
+```bash GitHub shorthand
+opencli plugin install github:user/repo
+opencli plugin install github:user/repo/subplugin   # specific sub-plugin from monorepo
+opencli plugin install https://github.com/user/repo
+```
+
+```bash Any git URL
+opencli plugin install https://gitlab.example.com/team/repo.git
+opencli plugin install ssh://git@gitlab.example.com/team/repo.git
+opencli plugin install git@gitlab.example.com:team/repo.git
+```
+
+```bash Local path (development)
+opencli plugin install file:///path/to/plugin
+opencli plugin install /path/to/plugin
+```
+
+</CodeGroup>
+
+The `opencli-plugin-` prefix is automatically stripped when naming the local directory. For example, `opencli-plugin-hot-digest` becomes `hot-digest`.
+
+## Plugin manifest (`opencli-plugin.json`)
+
+Plugins can include an `opencli-plugin.json` at the repo root to declare metadata. The manifest is optional — plugins without one continue to work exactly as before.
+
+```json
+{
+  "name": "my-plugin",
+  "version": "1.0.0",
+  "opencli": ">=1.0.0",
+  "description": "My awesome plugin"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `name` | Plugin name (overrides the repo-derived name) |
+| `version` | Semantic version string |
+| `opencli` | Required OpenCLI version range (e.g. `>=1.0.0`, `^1.2.0`) |
+| `description` | Human-readable description |
+| `plugins` | Monorepo sub-plugin declarations (see below) |
+
+## Monorepo plugins
+
+A single repository can expose multiple plugins by declaring a `plugins` field in `opencli-plugin.json`.
+
+```json
+{
+  "version": "1.0.0",
+  "opencli": ">=1.0.0",
+  "description": "My plugin collection",
+  "plugins": {
+    "polymarket": {
+      "path": "packages/polymarket",
+      "description": "Prediction market analysis",
+      "version": "1.2.0"
+    },
+    "defi": {
+      "path": "packages/defi",
+      "description": "DeFi protocol data",
+      "version": "0.8.0",
+      "opencli": ">=1.2.0"
+    },
+    "experimental": {
+      "path": "packages/experimental",
+      "disabled": true
+    }
+  }
+}
+```
+
+### Installing
+
+```bash
+# Install ALL enabled sub-plugins from a monorepo
+opencli plugin install github:user/opencli-plugins
+
+# Install a SPECIFIC sub-plugin
+opencli plugin install github:user/opencli-plugins/polymarket
+```
+
+### How it works
+
+- The monorepo is cloned once to `~/.opencli/monorepos/<repo>/`
+- Each sub-plugin gets a symlink in `~/.opencli/plugins/<name>/` pointing to its subdirectory
+- Command discovery works transparently — symlinks are scanned just like regular directories
+- Sub-plugins with `"disabled": true` are skipped during install
+- Sub-plugins can specify their own `opencli` compatibility range
+
+### Updating and uninstalling
+
+```bash
+# Updating any sub-plugin pulls the entire repo and refreshes all sub-plugins
+opencli plugin update polymarket
+
+# Remove just this sub-plugin's symlink
+opencli plugin uninstall polymarket
+```
+
+When the last sub-plugin from a monorepo is uninstalled, the monorepo clone is automatically cleaned up.
+
+## Version tracking
+
+OpenCLI records installed plugin versions in `~/.opencli/plugins.lock.json`. Each entry stores the plugin source, current git commit hash, install time, and last update time. `opencli plugin list` shows the short commit hash when version metadata is available.
+
+## Creating a plugin
+
+<Tabs>
+  <Tab title="YAML plugin">
+    Zero dependencies, no build step required. Create a `.yaml` file and you are done.
+
+    ```
+    my-plugin/
+    ├── my-command.yaml
+    └── README.md
+    ```
+
+    ```yaml my-command.yaml
+    site: my-plugin
+    name: my-command
+    description: My custom command
+    strategy: public
+    browser: false
+
+    args:
+      limit:
+        type: int
+        default: 10
+
+    pipeline:
+      - fetch:
+          url: https://api.example.com/data
+      - map:
+          title: ${{ item.title }}
+          score: ${{ item.score }}
+      - limit: ${{ args.limit }}
+
+    columns: [title, score]
+    ```
+
+    See the [YAML Adapter Guide](/extend/yaml-adapter) for the full pipeline reference.
+  </Tab>
+  <Tab title="TypeScript plugin">
+    Use TypeScript for richer logic: multi-source aggregation, custom transformations, browser interaction, and more.
+
+    ```
+    my-plugin/
+    ├── package.json
+    ├── my-command.ts
+    └── README.md
+    ```
+
+    <CodeGroup>
+
+    ```json package.json
+    {
+      "name": "opencli-plugin-my-plugin",
+      "version": "0.1.0",
+      "type": "module",
+      "peerDependencies": {
+        "@jackwener/opencli": ">=1.0.0"
+      }
+    }
+    ```
+
+    ```typescript my-command.ts
+    import { cli, Strategy } from '@jackwener/opencli/registry';
+
+    cli({
+      site: 'my-plugin',
+      name: 'my-command',
+      description: 'My custom command',
+      strategy: Strategy.PUBLIC,
+      browser: false,
+      args: [
+        { name: 'limit', type: 'int', default: 10, help: 'Number of items' },
+      ],
+      columns: ['title', 'score'],
+      func: async (_page, kwargs) => {
+        const res = await fetch('https://api.example.com/data');
+        const data = await res.json();
+        return data.items.slice(0, kwargs.limit).map((item: any) => ({
+          title: item.title,
+          score: item.score,
+        }));
+      },
+    });
+    ```
+
+    </CodeGroup>
+
+    See the [TypeScript Adapter Guide](/extend/ts-adapter) for the full API reference.
+  </Tab>
+</Tabs>
+
+### TS plugin install lifecycle
+
+When you run `opencli plugin install`, TypeScript plugins are set up automatically:
+
+<Steps>
+  <Step title="Clone">
+    `git clone --depth 1` from the remote source into `~/.opencli/plugins/<name>/`
+  </Step>
+  <Step title="npm install">
+    Resolves regular `dependencies` declared in `package.json`
+  </Step>
+  <Step title="Host symlink">
+    Links the running `@jackwener/opencli` into the plugin's `node_modules/` so that `import from '@jackwener/opencli/registry'` always resolves against the host version
+  </Step>
+  <Step title="Transpile">
+    Compiles `.ts` → `.js` via `esbuild` — Node.js production mode cannot load `.ts` files directly
+  </Step>
+</Steps>
+
+<Note>
+  If both `my-command.ts` and `my-command.js` exist at startup, the `.js` version is loaded to avoid duplicate command registration.
+</Note>
+
+## Example plugins
+
+| Repository | Type | Description |
+|------------|------|-------------|
+| [opencli-plugin-github-trending](https://github.com/ByteYue/opencli-plugin-github-trending) | YAML | GitHub Trending repositories |
+| [opencli-plugin-hot-digest](https://github.com/ByteYue/opencli-plugin-hot-digest) | TS | Multi-platform trending aggregator (Zhihu, Weibo, Bilibili, V2EX, Stack Overflow, Reddit, Linux-DO) |
+| [opencli-plugin-juejin](https://github.com/Astro-Han/opencli-plugin-juejin) | YAML | Juejin hot articles, categories, and article feed |
+| [opencli-plugin-rubysec](https://github.com/nullptrKey/opencli-plugin-rubysec) | TS | RubySec advisory archive and advisory article reader |
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Command not found after install">
+    Plugins are discovered at startup. Restart OpenCLI or open a new terminal after installation.
+  </Accordion>
+  <Accordion title="TS plugin import errors">
+    If you see `Cannot find module '@jackwener/opencli/registry'`, the host symlink may be broken. Reinstall the plugin:
+
+    ```bash
+    opencli plugin uninstall my-plugin
+    opencli plugin install github:user/opencli-plugin-my-plugin
+    ```
+  </Accordion>
+  <Accordion title="Monorepo sub-plugin not found">
+    Ensure the `path` field in `opencli-plugin.json` points to the correct subdirectory relative to the repo root, and that the sub-plugin is not marked `"disabled": true`.
+  </Accordion>
+</AccordionGroup>

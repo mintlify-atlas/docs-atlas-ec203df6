@@ -1,97 +1,73 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "OpenCLI Documentation"
+description: "Make any website, Electron app, or local tool your CLI. A universal CLI hub and AI-native runtime with 79+ pre-built adapters."
 ---
 
-## Setting up
+OpenCLI turns **any website**, **Electron app**, or **local CLI tool** into a standardized command-line interface — powered by browser session reuse and AI-native discovery. Built for AI agents and power users alike.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Install OpenCLI and run your first command in under 5 minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Detailed setup instructions including the Browser Bridge extension.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Browse Adapters" icon="grid" href="/adapters/browser-adapters">
+    Explore 79+ pre-built adapters for websites, desktop apps, and public APIs.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="For AI Agents" icon="robot" href="/ai/overview">
+    Give your AI agent direct browser control and CLI access to any tool.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What OpenCLI does
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="Website → CLI" icon="globe" href="/concepts/adapters">
+    Turn any website into a deterministic CLI with 79+ pre-built adapters (Twitter, Reddit, Bilibili, YouTube, and more). Same command, same output schema, every time.
+  </Card>
+  <Card title="Browser Bridge" icon="bridge" href="/concepts/browser-bridge">
+    Reuse your existing Chrome login session. Your credentials never leave the browser — no OAuth setup, no API keys, no credential files.
+  </Card>
+  <Card title="Desktop App CLI" icon="desktop" href="/adapters/desktop-adapters">
+    Control Electron apps like Cursor, Notion, Discord, and ChatGPT from the terminal via Chrome DevTools Protocol.
+  </Card>
+  <Card title="CLI Hub" icon="hub" href="/concepts/cli-hub">
+    Register any local CLI tool so AI agents can discover and call it. Auto-installs missing tools via your package manager.
+  </Card>
+  <Card title="Plugin System" icon="puzzle-piece" href="/extend/plugins">
+    Extend with community plugins. Install any adapter from GitHub in a single command.
+  </Card>
+  <Card title="AI-Native Discovery" icon="wand-magic-sparkles" href="/ai/workflow">
+    Use `explore`, `synthesize`, and `generate` to build adapters for any new site automatically.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Get started
 
-## Need inspiration?
+<Steps>
+  <Step title="Install the Browser Bridge extension">
+    Download `opencli-extension.zip` from [GitHub Releases](https://github.com/jackwener/opencli/releases), unzip, and load it in Chrome via `chrome://extensions` with Developer mode enabled.
+  </Step>
+  <Step title="Install OpenCLI">
+    ```bash
+    npm install -g @jackwener/opencli
+    ```
+  </Step>
+  <Step title="Verify your setup">
+    ```bash
+    opencli doctor          # Check Browser Bridge connectivity
+    opencli list            # See all available commands
+    ```
+  </Step>
+  <Step title="Run your first command">
+    ```bash
+    opencli hackernews top --limit 5       # Public API — no browser needed
+    opencli bilibili hot --limit 5         # Browser command — uses your Chrome session
+    ```
+  </Step>
+</Steps>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Note>
+  Browser commands reuse your Chrome login session. Make sure you're logged into the target website in Chrome before running browser-based commands.
+</Note>

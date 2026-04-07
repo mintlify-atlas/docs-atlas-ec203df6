@@ -1,0 +1,221 @@
+---
+title: "YAML adapter guide"
+description: "Build new OpenCLI commands declaratively using YAML pipelines — no TypeScript required."
+---
+
+YAML adapters are the recommended starting point for new commands when the target site offers a straightforward API. They use a declarative pipeline — no TypeScript required.
+
+## When to use YAML vs TypeScript
+
+| | YAML | TypeScript |
+|--|------|-----------|
+| Simple REST API fetch | ✓ | ✓ |
+| Multi-step pipelines | ✓ | ✓ |
+| Browser interaction / DOM | — | ✓ |
+| Complex control flow | — | ✓ |
+| Custom transformations | Limited | ✓ |
+| Zero build step | ✓ | — |
+
+<Tip>
+  Start with YAML. Move to TypeScript only when you find yourself embedding long JavaScript expressions, many fallbacks, or multi-step browser logic that makes the template unreadable.
+</Tip>
+
+## Basic structure
+
+```yaml
+site: mysite          # Site identifier
+name: trending        # Command name (opencli mysite trending)
+description: Fetch trending content
+domain: www.mysite.com
+strategy: public      # public | cookie | header
+browser: false        # true if a browser session is needed
+
+args:                 # CLI arguments
+  limit:
+    type: int
+    default: 20
+    description: Number of items
+
+pipeline:             # Data processing steps
+  - fetch:
+      url: https://api.mysite.com/trending
+
+  - map:
+      rank: ${{ index + 1 }}
+      title: ${{ item.title }}
+
+  - limit: ${{ args.limit }}
+
+columns: [rank, title, score, url]
+```
+
+### Top-level fields
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `site` | Yes | Identifier for the site group (e.g. `hackernews`) |
+| `name` | Yes | Command name (e.g. `top` → `opencli hackernews top`) |
+| `description` | Yes | Help text shown in `opencli --help` |
+| `domain` | No | Target domain for cookie/header strategy |
+| `strategy` | No | Auth strategy: `public`, `cookie`, or `header` (default: `public`) |
+| `browser` | No | Whether a browser session is required (default: `false`) |
+| `args` | No | Named CLI arguments |
+| `pipeline` | Yes | Ordered list of pipeline steps |
+| `columns` | No | Column names for table output |
+
+### Strategy types
+
+| Strategy | When to use |
+|----------|-------------|
+| `public` | No authentication required |
+| `cookie` | Command relies on browser session cookies |
+| `header` | Command requires custom request headers or tokens |
+
+## Pipeline steps
+
+### `fetch`
+
+Fetch data from a URL. Supports template expressions for dynamic values.
+
+```yaml
+- fetch:
+    url: https://api.example.com/search?q=${{ args.query }}
+    headers:
+      Accept: application/json
+      Authorization: Bearer ${{ args.token }}
+```
+
+You can chain multiple `fetch` steps. The output of one step becomes the input of the next. This is how the Hacker News adapter fetches the story list and then hydrates each item individually.
+
+### `map`
+
+Transform each item in the result array. Use `${{ item.field }}` for field access and `${{ index }}` for the zero-based position.
+
+```yaml
+- map:
+    rank: ${{ index + 1 }}
+    title: ${{ item.title }}
+    url: https://example.com${{ item.path }}
+    score: ${{ item.score ?? 0 }}
+```
+
+<Note>
+  Add fallbacks (e.g. `?? 0`, `?? ''`) for optional fields when upstream payloads may be sparse.
+</Note>
+
+### `limit`
+
+Truncate the result list to N items.
+
+```yaml
+- limit: ${{ args.limit }}
+```
+
+You can also use an expression for dynamic limits:
+
+```yaml
+- limit: "${{ Math.min((args.limit ? args.limit : 20) + 10, 50) }}"
+```
+
+### `filter`
+
+Keep only items that match a condition. The expression must evaluate to a truthy value.
+
+```yaml
+- filter: ${{ item.score > 100 }}
+```
+
+```yaml
+- filter: item.title && !item.deleted && !item.dead
+```
+
+### `download`
+
+Download media files for each item.
+
+```yaml
+- download:
+    url: ${{ item.imageUrl }}
+    dir: ./downloads
+    filename: ${{ item.title | sanitize }}.jpg
+```
+
+## Template expressions
+
+Use `${{ ... }}` for dynamic values throughout the pipeline.
+
+| Expression | Context | Description |
+|------------|---------|-------------|
+| `${{ args.limit }}` | Any step | Value of the named CLI argument |
+| `${{ args.query }}` | Any step | Value of a required positional argument |
+| `${{ item.title }}` | `map`, `filter` | Field from the current item |
+| `${{ item.x ?? '' }}` | `map` | Field with a fallback for missing values |
+| `${{ index }}` | `map` | Zero-based position of the current item |
+| `${{ index + 1 }}` | `map` | One-based rank |
+| `${{ item.x \| sanitize }}` | `download` | Pipe filter to sanitize a value for use in filenames |
+
+## Real example: Hacker News top stories
+
+This is the actual `clis/hackernews/top.yaml` from the OpenCLI repository. It demonstrates chained `fetch` steps, a `filter` to drop dead/deleted items, and a final `limit` to respect the user's argument.
+
+```yaml
+site: hackernews
+name: top
+description: Hacker News top stories
+domain: news.ycombinator.com
+strategy: public
+browser: false
+
+args:
+  limit:
+    type: int
+    default: 20
+    description: Number of stories
+
+pipeline:
+  - fetch:
+      url: https://hacker-news.firebaseio.com/v0/topstories.json
+
+  - limit: "${{ Math.min((args.limit ? args.limit : 20) + 10, 50) }}"
+
+  - map:
+      id: ${{ item }}
+
+  - fetch:
+      url: https://hacker-news.firebaseio.com/v0/item/${{ item.id }}.json
+
+  - filter: item.title && !item.deleted && !item.dead
+
+  - map:
+      rank: ${{ index + 1 }}
+      title: ${{ item.title }}
+      score: ${{ item.score }}
+      author: ${{ item.by }}
+      comments: ${{ item.descendants }}
+      url: ${{ item.url }}
+
+  - limit: ${{ args.limit }}
+
+columns: [rank, title, score, author, comments]
+```
+
+Notice the over-fetch pattern: the first `limit` fetches slightly more items than requested (up to 50) so that items removed by `filter` do not reduce the final result below the user's requested count.
+
+## Argument design
+
+For most commands, keep the primary subject positional rather than a named flag:
+
+```bash
+opencli mysite search "rust"        # good — positional subject
+opencli mysite topic 123            # good — positional subject
+opencli mysite search --query rust  # avoid — named flag for main subject
+```
+
+Reserve named flags for optional modifiers such as `--limit`, `--sort`, `--lang`, or `--output`.
+
+## Guardrails and best practices
+
+- Add fallbacks for optional fields in `map` expressions when upstream payloads may be sparse.
+- Keep template expressions short and readable. If the expression starts looking like a mini program, switch to TypeScript.
+- If you add a new adapter, also add the matching documentation page and index entries so doc coverage stays green.
+- Use a chained `fetch` + `filter` + `limit` pattern (like the Hacker News example) when the upstream API may return deleted or invalid items.

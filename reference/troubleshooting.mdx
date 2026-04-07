@@ -1,0 +1,255 @@
+---
+title: "Troubleshooting"
+description: "Solutions to common opencli issues: browser connectivity, authentication, daemon problems, and platform-specific notes."
+---
+
+## Quick diagnostics
+
+Run `opencli doctor` first. It checks the daemon, Browser Bridge extension, and live browser connectivity in one command.
+
+```bash
+opencli doctor          # Full diagnostic (recommended first step)
+opencli doctor --no-live   # Skip live connectivity test
+opencli doctor --sessions  # Also show active automation sessions
+```
+
+---
+
+## Common issues
+
+<Accordion title='"Extension not connected" error'>
+
+This error means the Browser Bridge Chrome/Chromium extension is either not installed or not enabled.
+
+<Steps>
+  <Step title="Open Chrome extensions page">
+    Navigate to `chrome://extensions` in Chrome or Chromium.
+  </Step>
+  <Step title="Enable Developer mode">
+    Toggle **Developer mode** on (top-right corner).
+  </Step>
+  <Step title="Install the extension">
+    Download the latest `opencli-extension.zip` from the [GitHub Releases page](https://github.com/jackwener/opencli/releases), unzip it, click **Load unpacked**, and select the unzipped folder.
+  </Step>
+  <Step title="Verify connection">
+    ```bash
+    opencli doctor
+    ```
+    The `Extension` line should show `[OK] connected`.
+  </Step>
+</Steps>
+
+<Warning>
+The extension must remain enabled while running browser commands. If you disable it or close Chrome, the daemon will report the extension as disconnected.
+</Warning>
+
+</Accordion>
+
+<Accordion title='"attach failed: Cannot access a chrome-extension:// URL"'>
+
+This error occurs when another Chrome extension intercepts the automation window.
+
+**Common culprit:** 1Password, LastPass, or other password manager extensions that try to access every tab.
+
+<Steps>
+  <Step title="Identify the interfering extension">
+    Open `chrome://extensions` and look for extensions with access to all sites.
+  </Step>
+  <Step title="Disable the extension temporarily">
+    Toggle off the suspected extension (e.g. 1Password) and retry the opencli command.
+  </Step>
+  <Step title="Restrict the extension's site access">
+    Click **Details** on the extension, change "Site access" to "On specific sites" rather than "On all sites".
+  </Step>
+</Steps>
+
+</Accordion>
+
+<Accordion title='Empty data or "Unauthorized" error'>
+
+Your Chrome login session for the target site may have expired, or you may not be logged in at all.
+
+<Steps>
+  <Step title="Log in via Chrome">
+    Open a normal Chrome tab, navigate to the target site (e.g. bilibili.com, twitter.com), and log in or refresh the page.
+  </Step>
+  <Step title="Retry the command">
+    ```bash
+    opencli bilibili hot --limit 5
+    ```
+  </Step>
+</Steps>
+
+**Geographic restrictions:** Some sites (e.g. Bilibili, Zhihu) have regional restrictions. If you are outside China, commands for these sites may return empty results even when logged in.
+
+**Page context issues:** Some adapters are sensitive to the active tab's URL. For example:
+
+```bash
+# If the generic 1688 item page fails, target a specific subdomain
+OPENCLI_CDP_TARGET=detail.1688.com opencli 1688 item 841141931191 -f json
+```
+
+</Accordion>
+
+<Accordion title="Node.js API errors">
+
+opencli requires **Node.js >= 20.0.0**. Some dependencies use modern Node APIs (e.g. `fetch`, `ReadableStream`) that are not available in older versions.
+
+```bash
+# Check your current version
+node --version
+
+# If < 20, upgrade via nvm
+nvm install 20 && nvm use 20
+
+# Or via Homebrew on macOS
+brew install node@20
+```
+
+</Accordion>
+
+<Accordion title="Daemon issues">
+
+<Steps>
+  <Step title="Check daemon status">
+    ```bash
+    opencli daemon status
+    ```
+    Or query the HTTP API directly:
+    ```bash
+    curl -H "X-OpenCLI: 1" localhost:19825/status
+    ```
+    This returns PID, uptime, extension connection state, and memory usage.
+  </Step>
+  <Step title="View extension logs">
+    ```bash
+    curl -H "X-OpenCLI: 1" localhost:19825/logs
+    ```
+    Filter by level:
+    ```bash
+    curl -H "X-OpenCLI: 1" "localhost:19825/logs?level=error"
+    ```
+  </Step>
+  <Step title="Restart the daemon">
+    ```bash
+    opencli daemon stop
+    # Daemon will auto-restart on next browser command
+    opencli bilibili hot --limit 1
+    ```
+    Or explicitly:
+    ```bash
+    opencli daemon restart
+    ```
+  </Step>
+  <Step title="Check idle timeout">
+    The daemon auto-exits after **4 hours of inactivity** (no CLI requests and no extension connection). To change the timeout:
+    ```bash
+    # Set to 8 hours (in milliseconds)
+    export OPENCLI_DAEMON_TIMEOUT=28800000
+
+    # Never timeout
+    export OPENCLI_DAEMON_TIMEOUT=0
+    ```
+  </Step>
+</Steps>
+
+</Accordion>
+
+<Accordion title="Desktop app connection issues (Cursor, Codex, Notion, etc.)">
+
+Desktop adapters use Chrome DevTools Protocol (CDP) to connect to Electron apps. The app must be launched with remote debugging enabled.
+
+<Steps>
+  <Step title="Launch the app with remote debugging">
+    ```bash
+    # Example for a generic Electron app
+    /path/to/app --remote-debugging-port=9222
+    ```
+    Cursor, Codex, and other supported apps have documented launch flags in their individual adapter docs.
+  </Step>
+  <Step title="Set the CDP endpoint">
+    ```bash
+    export OPENCLI_CDP_ENDPOINT=http://127.0.0.1:9222
+    ```
+  </Step>
+  <Step title="Test the endpoint">
+    ```bash
+    curl http://127.0.0.1:9222/json/version
+    ```
+    A JSON response confirms the app is ready.
+  </Step>
+</Steps>
+
+</Accordion>
+
+<Accordion title="Build errors (for developers)">
+
+```bash
+# Clean rebuild
+rm -rf dist/
+npm run build
+
+# Type check only (no output)
+npx tsc --noEmit
+```
+
+</Accordion>
+
+---
+
+## Daemon HTTP API reference
+
+The daemon exposes a local HTTP API on `localhost:19825` for diagnostics. All endpoints except `/ping` require the `X-OpenCLI` header.
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/ping` | `GET` | Health check (no header required) |
+| `/status` | `GET` | PID, uptime, extension state, memory, port |
+| `/logs` | `GET` | Extension log ring buffer (last 200 entries) |
+| `/logs?level=error` | `GET` | Filter logs by level (`error`, `warn`, `info`) |
+| `/logs` | `DELETE` | Clear the log buffer |
+| `/shutdown` | `POST` | Graceful shutdown |
+| `/command` | `POST` | Send a browser command (used internally by the CLI) |
+
+**Example queries:**
+
+```bash
+# Full status
+curl -H "X-OpenCLI: 1" localhost:19825/status
+
+# Recent error logs
+curl -H "X-OpenCLI: 1" "localhost:19825/logs?level=error"
+
+# Clear logs
+curl -X DELETE -H "X-OpenCLI: 1" localhost:19825/logs
+```
+
+---
+
+## Platform-specific notes
+
+### macOS
+
+- Chrome and Chromium must be running (not just installed) before executing browser commands.
+- For Electron app adapters (Cursor, ChatGPT Desktop), ensure the app is launched with `--remote-debugging-port` as documented in the adapter-specific guide.
+- If `opencli doctor` shows the daemon is not running but browser commands still fail, check if another process is using port 19825: `lsof -i :19825`.
+
+### Linux
+
+- Use Chromium if Chrome is not available. Both are supported.
+- In headless server environments, browser commands require a display. Use a virtual display: `Xvfb :99 -screen 0 1280x720x24 & DISPLAY=:99 opencli bilibili hot`.
+- Snap-installed Chromium may have sandboxing issues. Prefer the `.deb` or flatpak version.
+
+### Windows
+
+- opencli requires PowerShell or WSL2 for full functionality.
+- Path separators in `--out` and adapter paths use backslashes on Windows; quote paths that contain spaces.
+- Desktop app adapters using CDP are supported on Windows with the same `--remote-debugging-port` flag.
+
+---
+
+## Getting help
+
+- **GitHub Issues** — Bug reports and feature requests: [github.com/jackwener/opencli/issues](https://github.com/jackwener/opencli/issues)
+- **Diagnostics** — Always include the output of `opencli doctor` when filing a bug report.
+- **Verbose mode** — Add `-v` or `--verbose` to any command to enable debug output before reporting an issue.

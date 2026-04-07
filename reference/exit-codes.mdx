@@ -1,0 +1,153 @@
+---
+title: "Exit Codes"
+description: "Complete reference for opencli process exit codes and how to use them in shell scripts and CI/CD pipelines."
+---
+
+opencli follows Unix `sysexits.h` conventions so it integrates naturally with shell pipelines, CI scripts, and error-handling logic.
+
+## Exit code table
+
+| Code | Constant | sysexits.h name | Meaning | When it occurs |
+|------|----------|-----------------|---------|----------------|
+| `0` | `SUCCESS` | — | Command completed successfully | Normal execution with data returned |
+| `1` | `GENERIC_ERROR` | — | Unexpected / unclassified error | Unhandled exceptions, unexpected failures |
+| `2` | `USAGE_ERROR` | — | Bad arguments or command misuse | Invalid flags, unknown commands, wrong argument types |
+| `66` | `EMPTY_RESULT` | `EX_NOINPUT` | No data returned | Site returned empty list, search matched nothing |
+| `69` | `SERVICE_UNAVAIL` | `EX_UNAVAILABLE` | Daemon or browser unavailable | Browser Bridge not running, extension not connected, adapter load failure |
+| `75` | `TEMPFAIL` | `EX_TEMPFAIL` | Temporary failure — retry later | Command timed out; set `OPENCLI_BROWSER_COMMAND_TIMEOUT` to adjust |
+| `77` | `NOPERM` | `EX_NOPERM` | Auth required / permission denied | Not logged in to the target site in Chrome |
+| `78` | `CONFIG_ERROR` | `EX_CONFIG` | Missing or invalid configuration | Missing credentials, bad config file |
+| `130` | `INTERRUPTED` | — | Interrupted by Ctrl-C / SIGINT | User pressed Ctrl-C during execution |
+
+### Error class mapping
+
+Each typed error class maps to a specific exit code:
+
+| Error class | Code | Code constant |
+|-------------|------|---------------|
+| `BrowserConnectError` | 69 | `SERVICE_UNAVAIL` |
+| `AdapterLoadError` | 69 | `SERVICE_UNAVAIL` |
+| `AuthRequiredError` | 77 | `NOPERM` |
+| `TimeoutError` | 75 | `TEMPFAIL` |
+| `ArgumentError` | 2 | `USAGE_ERROR` |
+| `EmptyResultError` | 66 | `EMPTY_RESULT` |
+| `ConfigError` | 78 | `CONFIG_ERROR` |
+| `CommandExecutionError` | 1 | `GENERIC_ERROR` |
+| `SelectorError` | 1 | `GENERIC_ERROR` |
+
+<Note>
+The `record` command exits with `66` (`EMPTY_RESULT`) when no API candidates were captured during the session, even if the session itself succeeded.
+</Note>
+
+---
+
+## Shell scripting examples
+
+### Basic error checking
+
+```bash
+opencli bilibili hot -f json
+if [ $? -ne 0 ]; then
+  echo "Command failed with exit $?"
+fi
+```
+
+### Handle specific exit codes
+
+```bash
+opencli spotify status
+code=$?
+
+case $code in
+  0)  echo "Spotify is running" ;;
+  69) echo "Browser Bridge not connected — run: opencli doctor" ;;
+  77) echo "Not logged in to Spotify" ;;
+  75) echo "Timed out — try again" ;;
+  *)  echo "Unexpected error (exit $code)" ;;
+esac
+```
+
+### Auto-authenticate on 77
+
+```bash
+opencli github issues 2>/dev/null
+[ $? -eq 77 ] && opencli github auth
+```
+
+### Short-circuit on service unavailable
+
+```bash
+opencli spotify status || echo "exit $?"   # 69 if browser not running
+```
+
+### Retry on temporary failure
+
+```bash
+for attempt in 1 2 3; do
+  opencli bilibili hot -f json && break
+  [ $? -eq 75 ] && echo "Timeout, retrying ($attempt/3)..." && sleep 5 || break
+done
+```
+
+---
+
+## CI/CD pipeline usage
+
+### GitHub Actions
+
+```yaml
+- name: Fetch trending data
+  run: |
+    opencli hackernews top -f json > data.json
+  # Non-zero exits fail the step automatically
+
+- name: Fetch with auth check
+  run: |
+    opencli twitter timeline -f json > timeline.json || {
+      code=$?
+      if [ $code -eq 77 ]; then
+        echo "::error::Not logged in to Twitter in the CI browser"
+        exit 77
+      fi
+      exit $code
+    }
+```
+
+### Makefile
+
+```makefile
+fetch-data:
+	opencli hackernews top -f json > data.json || (echo "Fetch failed: $$?"; exit 1)
+
+check-browser:
+	opencli doctor --no-live; \
+	if [ $$? -ne 0 ]; then echo "Browser not connected"; exit 69; fi
+```
+
+### Shell pipeline with `set -e`
+
+```bash
+set -e  # Exit on any non-zero status
+
+opencli hackernews top -f json | jq '.[] | .title' > titles.txt
+opencli reddit hot -f json | jq '.[] | .url' >> titles.txt
+```
+
+---
+
+## Relationship to Unix sysexits.h
+
+opencli intentionally mirrors the BSD `sysexits.h` exit code conventions used by tools like `sendmail`, `curl`, and `ssh`. The relevant codes are:
+
+| sysexits.h constant | Value | opencli mapping |
+|---------------------|-------|-----------------|
+| `EX_USAGE` | 64 | Not used (opencli uses `2` for usage errors, matching most POSIX tools) |
+| `EX_NOINPUT` | 66 | `EMPTY_RESULT` — site returned no data |
+| `EX_UNAVAILABLE` | 69 | `SERVICE_UNAVAIL` — daemon or browser not reachable |
+| `EX_TEMPFAIL` | 75 | `TEMPFAIL` — timeout, retry later |
+| `EX_NOPERM` | 77 | `NOPERM` — authentication required |
+| `EX_CONFIG` | 78 | `CONFIG_ERROR` — configuration problem |
+
+<Tip>
+The exit code `130` for Ctrl-C follows the POSIX convention of `128 + signal number` where SIGINT is signal 2.
+</Tip>
